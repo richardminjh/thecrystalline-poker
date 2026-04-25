@@ -1,21 +1,22 @@
-"""decide(state) — entry point.
-
-Converts raw engine state -> HandContext -> policy Decision -> legal action.
-Wraps everything in try/except returning safe_action on any failure.
-"""
-from __future__ import annotations
-
-import random
-import time
-
 from .context import HandContext, BIG_BLIND
 from .decision import Decision
 from .preflop import preflop_action
 from .postflop import postflop_action
 from .safety import safe_action
+from .opponent.stats import StatTracker
+from .opponent.profile import ProfileTable
 
 BOT_NAME = "RexFold-v2"
 BOT_AVATAR = "robot_2"
+
+# --- Per-match opponent state ---
+# These persist across all decisions within a single match. They're
+# reset implicitly when the engine starts a new Python process for
+# the next match.
+_TRACKER = StatTracker()
+_LAST_HAND_ID: str | None = None
+_LAST_ACTION_LOG: list[dict] = []
+_LAST_N_PLAYERS: int = 0
 
 
 def decide(game_state: dict) -> dict:
@@ -29,21 +30,64 @@ def decide(game_state: dict) -> dict:
       {"action": "all_in"}
 
     Wraps everything in try/except. Returns safe_action() on any failure.
+    Maintains a StatTracker across hands within the match.
     """
     try:
+        _update_tracker_on_new_hand(game_state)
+
         ctx = HandContext.from_state(game_state)
+
+        # Build profiles from current tracker state (includes all completed
+        # hands so far in this match)
+        profile_table = ProfileTable.from_tracker(_TRACKER)
+        opp_profile = (
+            profile_table.get(ctx.primary_opponent)
+            if ctx.primary_opponent is not None
+            else None
+        )
+
+        # Cache the current state for end-of-hand observation
+        _cache_current_state(game_state)
 
         # Dispatch by street
         if ctx.street == "preflop":
-            decision = preflop_action(ctx)
+            decision = preflop_action(ctx, opp_profile=opp_profile)
         else:
-            decision = postflop_action(ctx)
+            decision = postflop_action(ctx, opp_profile=opp_profile,
+                                       profile_table=profile_table)
 
         return _decision_to_action(decision, ctx)
 
     except BaseException:
         return safe_action(game_state)
 
+
+def _update_tracker_on_new_hand(state: dict) -> None:
+    """Detect new-hand transitions; observe the previously-cached log.
+
+    Each hand the engine assigns a new hand_id. When we see a different
+    hand_id from last call, it means a new hand has started — and the
+    previous hand was completed before we saw the new state. We observe
+    the cached previous hand's action_log into the tracker.
+    """
+    global _LAST_HAND_ID
+
+    hand_id = state.get("hand_id")
+    if hand_id == _LAST_HAND_ID:
+        return  # same hand, nothing to do
+
+    # New hand detected. Observe the previous hand's cached log.
+    if _LAST_ACTION_LOG and _LAST_N_PLAYERS > 0:
+        _TRACKER.observe_hand(_LAST_ACTION_LOG, n_players=_LAST_N_PLAYERS)
+
+    _LAST_HAND_ID = hand_id
+
+
+def _cache_current_state(state: dict) -> None:
+    """Cache the latest action_log for observation when next hand starts."""
+    global _LAST_ACTION_LOG, _LAST_N_PLAYERS
+    _LAST_ACTION_LOG = list(state.get("action_log", []) or [])
+    _LAST_N_PLAYERS = len(state.get("players", []) or [])
 
 def _decision_to_action(decision: Decision, ctx: HandContext) -> dict:
     """Convert a policy Decision into a valid engine action dict.

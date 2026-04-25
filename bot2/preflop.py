@@ -120,12 +120,34 @@ def preflop_action(ctx: HandContext, opp_profile=None, rng: random.Random | None
     # ---- Facing 3-bet ----
     if ctx.facing_3bet:
         three_bettor_pos = _three_bettor_position(ctx) or "BB"
+        # Tighten our response if 3-bettor is reliably nutted (low 3-bet freq)
+        is_tight_3better = (
+            opp_profile is not None
+            and opp_profile.three_bet_reliable
+            and opp_profile.three_bet < 0.045
+        )
+        # Loosen our response (more calls / 4-bets) if 3-bettor is loose
+        is_loose_3better = (
+            opp_profile is not None
+            and opp_profile.three_bet_reliable
+            and opp_profile.three_bet > 0.10
+        )
+
         # Try 4-betting first
         fourbet_r = four_bet_range(pos, three_bettor_pos, eff_bb)
+        if is_loose_3better:
+            # Add JJ as a 4-bet bluff/value vs loose 3-bettor
+            fourbet_r = dict(fourbet_r)
+            fourbet_r.setdefault("JJ", 0.5)
+            fourbet_r.setdefault("AQs", 0.5)
         if _take(fourbet_r, key, rand):
             return Decision(kind="four_bet", intent="value")
+
         # Then calling
         call_r = call_3bet_range(pos, three_bettor_pos, eff_bb)
+        if is_tight_3better:
+            # Strip everything except premium calls vs nuts-only 3-bettor
+            call_r = {k: v for k, v in call_r.items() if k in ("AQs", "KQs")}
         if _take(call_r, key, rand):
             return Decision(kind="call", intent="value")
         return Decision(kind="fold")

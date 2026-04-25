@@ -84,28 +84,29 @@ def _board_texture(board: list[str]) -> dict:
 
 
 def _estimate_villain_range(ctx: HandContext, opp_profile=None) -> Range:
-    """Without opponent profile (slice 2), use action-based defaults.
+    """Estimate villain's range, using profile when reliable.
 
-    Slice 3 will replace this with profile-aware range inference.
+    Slice 3: now uses bot2/opponent/range_inference.py to shift the range
+    based on observed frequencies.
     """
     if not ctx.tagged_log:
         return assume_villain_open_range("BTN")  # safe default
 
-    # Find opponent's most recent aggressive action context
-    if ctx.facing_4bet or ctx.n_preflop_raises >= 3:
-        return assume_villain_4bet_range()
-    if ctx.facing_3bet:
-        return assume_villain_3bet_range("BB")  # 3-bettor position approximated
-
-    # In a single-raised pot, villain has the open range from their position
+    # Determine villain's position (used as fallback if profile unreliable)
     opp_seat = ctx.primary_opponent
     if opp_seat is not None:
         from .context import _seat_to_position
-        opp_pos = _seat_to_position(opp_seat, ctx.dealer_seat, ctx.n_players)
-        return assume_villain_open_range(opp_pos)
+        villain_pos = _seat_to_position(opp_seat, ctx.dealer_seat, ctx.n_players)
+    else:
+        villain_pos = "BTN"  # uncertain default
 
-    # Default: BTN-wide range (uncertain)
-    return assume_villain_open_range("BTN")
+    # Use the inference layer
+    from .opponent.range_inference import infer_villain_range_from_action
+    return infer_villain_range_from_action(
+        opp_profile=opp_profile,
+        n_preflop_raises=ctx.n_preflop_raises,
+        villain_position=villain_pos,
+    )
 
 
 def _iters_for_street(street: str) -> int:
@@ -124,7 +125,12 @@ def _spr_class(spr: float) -> str:
     return "high"
 
 
-def postflop_action(ctx: HandContext, opp_profile=None, rng: random.Random | None = None) -> Decision:
+def postflop_action(
+    ctx: HandContext,
+    opp_profile=None,
+    profile_table=None,
+    rng: random.Random | None = None,
+) -> Decision:
     """Return a Decision for the postflop spot described by ctx."""
     rand = rng if rng is not None else random
 
