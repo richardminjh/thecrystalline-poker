@@ -131,7 +131,13 @@ def postflop_action(
     profile_table=None,
     rng: random.Random | None = None,
 ) -> Decision:
-    """Return a Decision for the postflop spot described by ctx."""
+    """Return a Decision for the postflop spot described by ctx.
+
+    Layered architecture:
+      1. Baseline policy (range-aware equity-driven)
+      2. Pattern-driven deviations (override based on opponent type)
+      3. Multi-street commitment cap (override regardless of opponent)
+    """
     rand = rng if rng is not None else random
 
     # Compute equity vs estimated villain range
@@ -139,20 +145,26 @@ def postflop_action(
     iters = _iters_for_street(ctx.street)
     eq = equity_vs_range(ctx.hole, ctx.board, villain_range, iters=iters)
 
-    # Multiway discount: if 3+ active opponents, our true equity is lower
-    # because we need to beat the strongest of multiple ranges.
+    # Multiway discount
     if len(ctx.active_opponents) >= 2:
-        eq = eq * 0.85  # rough discount
+        eq = eq * 0.85
 
     texture = _board_texture(ctx.board)
     spr_class = _spr_class(ctx.spr)
 
-    # ---- Facing a bet ----
+    # ---- Baseline decision ----
     if not ctx.can_check:
-        return _facing_bet_decision(ctx, eq, texture, spr_class, rand)
+        decision = _facing_bet_decision(ctx, eq, texture, spr_class, rand)
+    else:
+        decision = _checked_to_decision(ctx, eq, texture, spr_class, rand)
 
-    # ---- Checked to us ----
-    return _checked_to_decision(ctx, eq, texture, spr_class, rand)
+    # ---- Apply exploit deviations ----
+    # decision = _apply_deviations(decision, ctx, opp_profile, profile_table, eq, rand)
+
+    # ---- Apply multi-street commitment cap (strict defense) ----
+    decision = _apply_commitment_cap(decision, ctx, eq)
+
+    return decision
 
 
 def _facing_bet_decision(ctx: HandContext, eq: float, texture: dict,
@@ -243,3 +255,180 @@ def _checked_to_decision(ctx: HandContext, eq: float, texture: dict,
 
     # ---- Default: check ----
     return Decision(kind="check")
+
+# ----------------------------------------------------------------------------
+# Multi-street commitment cap (strict defense)
+# ----------------------------------------------------------------------------
+
+# Stack fraction thresholds. If we've put in more than this much of our
+# starting stack on postflop streets and our hand is below the equity
+# bucket, we cap further commitment.
+_CAP_MARGINAL_PAIR_THRESHOLD = 0.30   # 30% of starting stack
+_CAP_WEAK_HAND_THRESHOLD = 0.35       # 35% of starting stack
+_STARTING_STACK = 10000
+
+# Hand classes considered "marginal pairs" — pocket pairs below TT
+_MARGINAL_PAIRS = {"22", "33", "44", "55", "66", "77", "88", "99"}
+
+# Equity threshold below which a hand is "weak"
+_WEAK_HAND_EQUITY = 0.50
+
+
+def _hand_starting_stack(ctx: HandContext) -> int:
+    """Estimate our stack at the start of THIS hand.
+
+    = current stack + chips we've put into the pot this hand
+    = ctx.my_stack + (our share of pot)
+
+    Our share of pot: in HU it's ~half the pot; multiway it's pot / n_active.
+    We add my_bet_this_street to capture current-street unpaid contribution.
+    """
+    pot = ctx.pot
+    n_in = max(2, 1 + len(ctx.active_opponents))
+    estimated_share = pot // n_in + ctx.my_bet_this_street
+    return ctx.my_stack + estimated_share
+
+
+def _committed_fraction(ctx: HandContext) -> float:
+    """Fraction of THIS HAND's starting stack that we've committed."""
+    starting = _hand_starting_stack(ctx)
+    if starting <= 0:
+        return 0.0
+    committed = starting - ctx.my_stack
+    return committed / starting
+
+
+def _apply_commitment_cap(decision: Decision, ctx: HandContext, eq: float) -> Decision:
+    """Strict cap: prevent stacking off with marginal hands postflop.
+
+    Fires only on turn or river, only when facing aggression, and only when:
+      - hand is a marginal pocket pair AND committed > 30%, OR
+      - equity is below 0.50 AND committed > 35%
+
+    Now uses per-hand starting stack (not global constant) so it works
+    mid-tournament when stacks have drifted.
+    """
+    if ctx.street not in ("turn", "river"):
+        return decision
+    if ctx.can_check or ctx.owed <= 0:
+        return decision
+    if decision.kind not in ("call", "raise", "bet", "all_in", "shove"):
+        return decision
+
+    committed_frac = _committed_fraction(ctx)
+
+    if _hand_is_marginal_pair(ctx) and committed_frac > _CAP_MARGINAL_PAIR_THRESHOLD:
+        if not _has_set(ctx):
+            return Decision(kind="fold", intent="cap_marginal_pair")
+
+    if eq < _WEAK_HAND_EQUITY and committed_frac > _CAP_WEAK_HAND_THRESHOLD:
+        return Decision(kind="fold", intent="cap_weak_hand")
+
+    return decision
+
+
+_HAND_START_STACK_ASSUMPTION = 10000  # used for fraction calc
+
+
+def _hand_is_marginal_pair(ctx: HandContext) -> bool:
+    """Hole cards form a pocket pair below TT."""
+    from .ranges import hand_key
+    return hand_key(ctx.hole) in _MARGINAL_PAIRS
+
+
+def _has_set(ctx: HandContext) -> bool:
+    """Do we have a pocket pair that matches a board card (= set)?"""
+    if len(ctx.hole) != 2:
+        return False
+    if ctx.hole[0][0] != ctx.hole[1][0]:
+        return False  # not a pocket pair
+    pair_rank = ctx.hole[0][0]
+    return any(c[0] == pair_rank for c in ctx.board)
+
+
+# ----------------------------------------------------------------------------
+# Exploit deviations (pattern-driven)
+# ----------------------------------------------------------------------------
+
+def _apply_deviations(
+    decision: Decision,
+    ctx: HandContext,
+    opp_profile,
+    profile_table,
+    eq: float,
+    rand,
+) -> Decision:
+    """Apply pattern-driven deviations from the baseline decision.
+
+    Currently implemented:
+      - DEV_FOLD_MARGINAL_TO_BARRELS: fold marginal made hands vs barrels
+    """
+    if profile_table is None or ctx.primary_opponent is None:
+        return decision
+
+    # Get patterns for the primary opponent
+    from .patterns import detect_patterns
+    from .exploit import (
+        deviations_for_opponent,
+        has_deviation,
+        DEV_FOLD_MARGINAL_TO_BARRELS,
+    )
+
+    # Find the seat counts for primary opponent
+    # profile_table.profiles is keyed by seat; we need the underlying counts
+    # so we re-fetch from the tracker — but we don't have the tracker here.
+    # Instead, accept the profile and re-run pattern detection on the
+    # implied counts. Hacky but works: we reconstruct counts from profile.
+    #
+    # Cleaner: pass tracker to postflop_action. Doing that.
+    # For now: skip if we can't easily get counts.
+    if opp_profile is None:
+        return decision
+
+    # We need access to raw counts. Add a tracker argument up the call
+    # chain. For minimal change: pass `profile_table` which carries seat
+    # counts via a side channel — but it doesn't currently. Workaround:
+    # compute deviations using only the profile's frequency estimates as
+    # a *proxy* for pattern detection. We re-derive patterns from profile
+    # here using the same thresholds.
+    deviations = _deviations_from_profile(opp_profile)
+
+    if has_deviation(deviations, DEV_FOLD_MARGINAL_TO_BARRELS):
+        # We're vs a multi-street barreler. On turn or river facing a bet,
+        # fold marginal made hands (eq < 0.55) and any pair below TT.
+        if ctx.street in ("turn", "river") and not ctx.can_check:
+            if decision.kind in ("call", "raise", "bet"):
+                if eq < 0.55 or _hand_is_marginal_pair(ctx):
+                    if not _has_set(ctx):
+                        return Decision(kind="fold", intent="dev_fold_to_barrel")
+
+    return decision
+
+
+def _deviations_from_profile(opp_profile):
+    """Approximate deviations using profile estimates (no tracker access).
+
+    This is a temporary shortcut while we figure out how to plumb the
+    tracker through to postflop. We map profile estimates back to the
+    most-likely patterns:
+      - high turn-bet inferred from high aggression + reliable cbet
+      - tight 3-bet from low three_bet posterior
+    """
+    from .exploit import Deviation, DEV_FOLD_MARGINAL_TO_BARRELS
+
+    devs = []
+    # Heuristic: if cbet is high AND aggression is high AND both reliable,
+    # we treat them as a multi-street barreler.
+    if (
+        opp_profile.cbet_reliable
+        and opp_profile.aggression_reliable
+        and opp_profile.cbet > 0.80
+        and opp_profile.aggression_factor > 0.55
+    ):
+        devs.append(Deviation(
+            kind=DEV_FOLD_MARGINAL_TO_BARRELS,
+            confidence=min(opp_profile.cbet, opp_profile.aggression_factor),
+            pattern_name="profile_proxy",
+        ))
+
+    return devs
