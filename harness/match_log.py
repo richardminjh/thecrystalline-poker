@@ -177,7 +177,21 @@ def play_logged_match(
         # the flop street?" which we can detect from len(community) at end
         final_board = state.get("community_cards", [])
         saw_flop = len(final_board) >= 3
-        saw_showdown = state.get("showdown", False) or len(state.get("revealed_cards", {})) > 0
+        # Detect if the subject was actually at showdown.
+        # A "showdown" only counts if (a) the hand reached showdown AND (b) the
+        # subject didn't fold. Engine emits revealed_cards / final_board for hands
+        # where other players reached showdown even if subject folded; we filter
+        # those out.
+        hand_reached_showdown = (
+            state.get("showdown", False)
+            or len(state.get("revealed_cards", {})) > 0
+            or len(final_board) >= 5
+        )
+        subject_folded = any(
+            a.get("seat") == subject_seat and a.get("action") == "fold"
+            for a in action_log
+        )
+        saw_showdown = hand_reached_showdown and not subject_folded
 
         record = HandRecord(
             hand_idx=hand_idx,

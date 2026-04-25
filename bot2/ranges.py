@@ -62,8 +62,14 @@ def all_hand_keys() -> list[str]:
 
 
 def _flat(keys: Iterable[str], weight: float = 1.0) -> Range:
-    """Build a range from a flat iterable of keys, all at the same weight."""
-    return {k: weight for k in keys}
+    """Build a range from a flat iterable of keys, all at the same weight.
+
+    Sorts keys to guarantee deterministic dict ordering regardless of
+    whether input is a set, frozenset, or list. This prevents
+    PYTHONHASHSEED from affecting our sampling order downstream
+    (random.choices over a dict's items is order-sensitive).
+    """
+    return {k: weight for k in sorted(keys)}
 
 
 def _merge(*ranges: Range) -> Range:
