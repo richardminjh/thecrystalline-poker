@@ -2,6 +2,19 @@
 
 Every non-trivial design choice. Append-only. Most recent first.
 
+## 2026-04-25-16 — Equity comparison was inverted (FIX)
+**Context:** `bot/eval/equity.py:equity_vs_random` returned the inverse of true equity. AA preflop returned 0.151 instead of 0.85; AA on a dry flop returned 0.13 instead of 0.92. Every postflop equity-driven decision was wrong: bot folded sets, value-bet trash.
+**Cause:** Single inverted comparison. `eval7.evaluate` returns higher = stronger; the function used `if my < their: wins += 1`.
+**Fix:** Changed `<` to `>` at equity.py:33. Updated misleading comment.
+**Verification:** Added `tests/test_equity.py` with 4 regressions (AA preflop, 72o preflop, AA on dry flop, cache parity). All fail before fix, pass after.
+**Faceoff impact (10 seeds, 200 hands each):**
+  - vs Shark:        before −220 (single seed) → after **+1,597 avg**, 8/10 wins
+  - vs Aggressor:    before bust in 8h → after **+2,000 avg**, 6/10 wins (variance high — every match all-in flips)
+  - vs Mathematician: **+140 avg**, 5/10 wins (essentially a wash)
+  - vs Template:     **−1,130 avg**, 6/10 wins (LOSING TO A BOT THAT ONLY PLAYS AA/KK)
+**Open issues exposed by this fix:** Template result strongly suggests c-bet logic being dead (`_was_preflop_aggressor` always False due to action_log filter bug) is now the dominant leak. We open AKs preflop, Template calls with junk, hand checks down, Template's random hand beats AK-high. Next: fix action_log filters.
+**Reversibility:** trivial (revert single character).
+
 ---
 
 ## 2026-04-25-15 — Big-bet preflop guard added after vs-aggressor benchmark
