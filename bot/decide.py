@@ -18,13 +18,19 @@ from .blueprint.preflop import preflop_action, position_tier
 from .blueprint.postflop import postflop_action, board_texture
 from .opponent.tracker import OpponentModel, archetype, fingerprint
 from .opponent.exploit import deviation
+from .util.street import (
+    tag_streets,
+    has_preflop_aggressor,
+    facing_3bet_preflop,
+    is_preflop_aggressor,
+    infer_dealer_seat,
+)
 
 BOT_NAME = "RexFold-v1"
 BOT_AVATAR = "robot_1"
 
 # --- Per-process state ---------------------------------------------------------
 _OPP = OpponentModel()
-_LAST_HAND_ID = None
 
 
 def _legal_raise(amount: int, state: dict) -> dict:
@@ -42,40 +48,18 @@ def _legal_raise(amount: int, state: dict) -> dict:
     return {"action": "raise", "amount": int(amount)}
 
 
-def _has_aggressor(state: dict) -> bool:
-    """Did anyone raise/all_in preflop before our action this hand?"""
-    log = state.get("action_log", [])
-    for a in log:
-        if a.get("street") == "preflop" and a.get("action") in ("raise", "all_in"):
-            return True
-    # Fallback: amount_owed > BB implies someone raised
-    return state.get("amount_owed", 0) > 100
-
-
-def _facing_3bet(state: dict) -> bool:
-    log = state.get("action_log", [])
-    raises = [a for a in log if a.get("street") == "preflop" and a.get("action") in ("raise", "all_in")]
-    return len(raises) >= 2
-
-
-def _was_preflop_aggressor(state: dict, my_seat: int) -> bool:
-    log = state.get("action_log", [])
-    last_pf_aggr = None
-    for a in log:
-        if a.get("street") == "preflop" and a.get("action") in ("raise", "all_in"):
-            last_pf_aggr = a.get("seat")
-    return last_pf_aggr == my_seat
-
-
 def _safety_action(state: dict) -> dict:
-    """Emergency fallback — used when time budget tight."""
-    if state.get("can_check"):
-        return {"action": "check"}
-    pot = state.get("pot", 0)
-    owed = state.get("amount_owed", 0)
-    if pot > 0 and owed / max(pot, 1) <= 0.2:
-        return {"action": "call"}
-    return {"action": "fold"}
+    """Emergency fallback — used when time budget tight or unknown error."""
+    try:
+        if state.get("can_check"):
+            return {"action": "check"}
+        pot = state.get("pot", 0)
+        owed = state.get("amount_owed", 0)
+        if pot > 0 and owed / max(pot, 1) <= 0.2:
+            return {"action": "call"}
+        return {"action": "fold"}
+    except Exception:
+        return {"action": "fold"}
 
 
 def _opponent_seat_for_exploit(state: dict, my_seat: int) -> int | None:
@@ -91,30 +75,23 @@ def _opponent_seat_for_exploit(state: dict, my_seat: int) -> int | None:
     return None
 
 
-def _bb(state: dict) -> int:
-    """Approximate big blind from the action log."""
-    for a in state.get("action_log", []):
-        if a.get("action") == "blind" and a.get("kind") == "big":
-            return a.get("amount", 100)
-    return 100
-
-
 def decide(game_state: dict) -> dict:
     t0 = time.perf_counter()
     try:
         state = game_state
         my_seat = state["seat_to_act"]
         n = len(state.get("players", []))
-        dealer_seat = 0
-        # Infer dealer from action log: SB poster == dealer in HU else dealer+1
-        for a in state.get("action_log", []):
-            if a.get("action") == "blind" and a.get("kind") == "small":
-                dealer_seat = a.get("seat", 0) if n == 2 else (a.get("seat", 0) - 1) % n
-                break
+        action_log = state.get("action_log", [])
+
+        # --- Tag the action log with streets (one pass, used everywhere below) ---
+        tagged_log = tag_streets(action_log, n_players=n)
+
+        # --- Dealer inference (used for preflop position tier) ---
+        dealer_seat = infer_dealer_seat(action_log, n_players=n)
 
         # --- Update opponent model ---
         try:
-            _OPP.observe_state(state, my_seat)
+            _OPP.observe_state(state, my_seat, tagged_log=tagged_log)
         except Exception:
             pass  # never fail on stats
 
@@ -136,12 +113,12 @@ def decide(game_state: dict) -> dict:
         my_in = state.get("your_bet_this_street", 0)
         can_check = state["can_check"]
         min_raise_to = state["min_raise_to"]
-        bb_size = _bb(state)
+        bb_size = 100  # engine constant; verified in fullhouse-engine/engine/game.py
 
         # --- Preflop ---
         if street == "preflop":
-            has_aggr = _has_aggressor(state)
-            facing_3 = _facing_3bet(state)
+            has_aggr = has_preflop_aggressor(tagged_log)
+            facing_3 = facing_3bet_preflop(tagged_log)
             decision = preflop_action(
                 hole=hole,
                 seat_to_act=my_seat,
@@ -157,7 +134,7 @@ def decide(game_state: dict) -> dict:
             if owed > 0 and cost_ratio > 0.25:
                 from .eval.equity import _hand_key as _hk
                 key = _hk(hole)
-                premium_only = {"AA","KK","QQ","JJ","TT","AKs","AKo","AQs"}
+                premium_only = {"AA", "KK", "QQ", "JJ", "TT", "AKs", "AKo", "AQs"}
                 if key not in premium_only:
                     if can_check:
                         return {"action": "check"}
@@ -213,7 +190,7 @@ def decide(game_state: dict) -> dict:
         if elapsed_ms > budget * 0.5:
             iters = max(20, int(iters * 0.5))
 
-        is_aggr = _was_preflop_aggressor(state, my_seat)
+        is_aggr = is_preflop_aggressor(tagged_log, my_seat)
         post = postflop_action(
             hole=hole,
             community=community,

@@ -1,24 +1,11 @@
-"""Update OppStats from a hand's action_log. Idempotent on full-log replays."""
+"""Update OppStats from a hand's action_log. Idempotent on full-log replays.
+
+Streets are pre-tagged via bot.util.street.tag_streets so we don't fall back
+to the current state's street (which would mis-tag past preflop actions).
+"""
 from __future__ import annotations
 
 from .stats import OppStats
-
-
-def replay_action_log(stats_by_seat: dict[int, OppStats], state: dict) -> None:
-    """Replay action_log into per-seat stats. Called every decide() but only
-    advances state for actions newer than what we've seen.
-
-    State here is the current game_state dict. We use action_log to derive
-    what each opponent did this hand, accumulating across hands implicitly
-    because state['hand_id'] changes between hands.
-    """
-    log = state.get("action_log", [])
-    n_players = len(state.get("players", []))
-
-    # Reset per-hand counters via marker — track via 'hand_id'
-    # Simpler approach: we accumulate every observed action, hand boundaries
-    # are detected by hand_id changes in the caller.
-    pass  # handled in OpponentModel.observe_state
 
 
 class OpponentModel:
@@ -26,19 +13,15 @@ class OpponentModel:
 
     def __init__(self) -> None:
         self.stats: dict[int, OppStats] = {}
-        self._seen_hand_ids: set = set()
-        self._last_action_count_per_hand: dict = {}
         # Per-hand transient state
         self._cur_hand_id = None
         self._cur_n_players = 0
-        self._cur_first_aggressor = None
-        self._cur_cbet_opportunity_seats = set()
-        self._cur_check_raise_opp_seat = None  # who checked, eligible for cr next
-        self._cur_voluntary_seats = set()
-        self._cur_pfr_seat = None
-        self._cur_facing_open_seat = None
-        self._cur_three_bettor = None
-        self._cur_seen_flop_seats = set()
+        self._cur_pfr_seat: int | None = None
+        self._cur_three_bettor: int | None = None
+        self._cur_voluntary_seats: set[int] = set()
+        self._cur_facing_open_seats: set[int] = set()
+        self._cur_cbet_opportunity_seats: set[int] = set()
+        self._cur_seen_flop_seats: set[int] = set()
         self._cur_processed_action_idx = 0
 
     def _ensure(self, seat: int) -> OppStats:
@@ -49,44 +32,55 @@ class OpponentModel:
     def _new_hand(self, hand_id: str, n_players: int) -> None:
         self._cur_hand_id = hand_id
         self._cur_n_players = n_players
-        self._cur_first_aggressor = None
-        self._cur_cbet_opportunity_seats = set()
-        self._cur_check_raise_opp_seat = None
-        self._cur_voluntary_seats = set()
         self._cur_pfr_seat = None
-        self._cur_facing_open_seat = None
         self._cur_three_bettor = None
+        self._cur_voluntary_seats = set()
+        self._cur_facing_open_seats = set()
+        self._cur_cbet_opportunity_seats = set()
         self._cur_seen_flop_seats = set()
         self._cur_processed_action_idx = 0
 
-    def observe_state(self, state: dict, my_seat: int) -> None:
-        """Call before decide(). Advances stats based on new actions."""
+    def observe_state(self, state: dict, my_seat: int, tagged_log: list[dict] | None = None) -> None:
+        """Call before decide(). Advances stats based on new actions.
+
+        tagged_log: action_log already street-tagged. If None, we tag here.
+        """
         hand_id = state.get("hand_id")
         n_players = len(state.get("players", []))
         if hand_id != self._cur_hand_id:
-            # Increment hands_seen for each opponent in the new hand
             for seat in range(n_players):
                 if seat != my_seat:
                     self._ensure(seat).hands_seen += 1
             self._new_hand(hand_id, n_players)
 
-        log = state.get("action_log", [])
-        new_actions = log[self._cur_processed_action_idx:]
+        if tagged_log is None:
+            from ..util.street import tag_streets
+            tagged_log = tag_streets(state.get("action_log", []), n_players=n_players)
+
+        new_actions = tagged_log[self._cur_processed_action_idx:]
         for action in new_actions:
             self._process_action(action, my_seat, state)
-        self._cur_processed_action_idx = len(log)
+        self._cur_processed_action_idx = len(tagged_log)
 
     def _process_action(self, action: dict, my_seat: int, state: dict) -> None:
         seat = action.get("seat")
         atype = action.get("action")
         amount = action.get("amount", 0)
-        street = action.get("street", state.get("street"))
+        street = action.get("street")  # always present — tag_streets adds it
+
+        # Skip own actions (we model opponents, not ourselves) and blinds
         if seat is None or seat == my_seat:
             return
+        if atype in ("small_blind", "big_blind"):
+            return
+
         s = self._ensure(seat)
-        s.bot_id = state.get("players", [{}])[seat].get("bot_id", "") if seat < len(state.get("players", [])) else ""
+        players = state.get("players", [])
+        if seat < len(players):
+            s.bot_id = players[seat].get("bot_id", "")
         s.total_actions += 1
 
+        # --- Preflop stats ---
         if street == "preflop":
             if atype in ("call", "raise", "all_in"):
                 if seat not in self._cur_voluntary_seats:
@@ -94,20 +88,22 @@ class OpponentModel:
                     s.vpip_count += 1
             if atype in ("raise", "all_in"):
                 if self._cur_pfr_seat is None:
+                    # First aggressor preflop: this is a PFR open
                     self._cur_pfr_seat = seat
                     s.pfr_count += 1
                 else:
-                    # 3-bet
-                    if self._cur_three_bettor is None:
+                    # 3-bet (only count first 3-bettor; 4-bets etc. use a different stat)
+                    if self._cur_three_bettor is None and seat != self._cur_pfr_seat:
                         self._cur_three_bettor = seat
-                        if seat != self._cur_pfr_seat:
-                            s.three_bet_count += 1
-                            s.facing_open_count += 1
+                        s.three_bet_count += 1
+                        s.facing_open_count += 1
             elif atype == "fold" and self._cur_pfr_seat is not None and self._cur_three_bettor is None:
                 # Faced an open and folded — counts as facing-open opportunity
-                s.facing_open_count += 1
+                if seat not in self._cur_facing_open_seats:
+                    self._cur_facing_open_seats.add(seat)
+                    s.facing_open_count += 1
 
-        # Aggression / call counting (any street)
+        # --- Aggression / call counting (any street) ---
         if atype in ("raise", "bet", "all_in"):
             s.aggression_actions += 1
             pot_at_bet = max(state.get("pot", 1), 1)
@@ -116,19 +112,17 @@ class OpponentModel:
         elif atype == "call":
             s.call_actions += 1
 
-        # Cbet tracking: PFR aggressor's first action on the flop
-        if street == "flop" and seat == self._cur_pfr_seat:
-            if seat not in self._cur_cbet_opportunity_seats:
+        # --- Flop-only stats ---
+        if street == "flop":
+            if seat not in self._cur_seen_flop_seats:
+                self._cur_seen_flop_seats.add(seat)
+                s.saw_flop += 1
+            # C-bet: PFR aggressor's first action on the flop, if it's a bet/raise
+            if seat == self._cur_pfr_seat and seat not in self._cur_cbet_opportunity_seats:
                 self._cur_cbet_opportunity_seats.add(seat)
                 s.cbet_opp_count += 1
                 if atype in ("raise", "bet", "all_in"):
                     s.cbet_count += 1
-
-        # Saw flop / showdown
-        if street == "flop":
-            self._cur_seen_flop_seats.add(seat)
-            if seat not in self._cur_seen_flop_seats:
-                s.saw_flop += 1
 
 
 def archetype(stats: OppStats) -> str:
