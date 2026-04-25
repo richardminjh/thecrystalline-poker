@@ -30,7 +30,7 @@ def equity_vs_random(hole: list[str], board: list[str], iters: int = 150) -> flo
         future_board = list(board) + sample[2:2 + needed_board]
         my = eval7.evaluate(_to_eval7(hole) + _to_eval7(future_board))
         their = eval7.evaluate(_to_eval7(opp) + _to_eval7(future_board))
-        if my < their:  # lower = stronger
+        if my > their:  # higher = stronger
             wins += 1.0
         elif my == their:
             wins += 0.5
