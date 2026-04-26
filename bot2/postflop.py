@@ -86,8 +86,8 @@ def _board_texture(board: list[str]) -> dict:
 def _estimate_villain_range(ctx: HandContext, opp_profile=None) -> Range:
     """Estimate villain's range, using profile when reliable.
 
-    Slice 3: now uses bot2/opponent/range_inference.py to shift the range
-    based on observed frequencies.
+    Returns a Range (dict[hand_key, weight]) representing villain's
+    estimated holdings based on their preflop action sequence.
     """
     if not ctx.tagged_log:
         return assume_villain_open_range("BTN")  # safe default
@@ -98,7 +98,7 @@ def _estimate_villain_range(ctx: HandContext, opp_profile=None) -> Range:
         from .context import _seat_to_position
         villain_pos = _seat_to_position(opp_seat, ctx.dealer_seat, ctx.n_players)
     else:
-        villain_pos = "BTN"  # uncertain default
+        villain_pos = "BTN"
 
     # Use the inference layer
     from .opponent.range_inference import infer_villain_range_from_action
@@ -107,7 +107,6 @@ def _estimate_villain_range(ctx: HandContext, opp_profile=None) -> Range:
         n_preflop_raises=ctx.n_preflop_raises,
         villain_position=villain_pos,
     )
-
 
 def _iters_for_street(street: str) -> int:
     return {
@@ -173,13 +172,10 @@ def _facing_bet_decision(ctx: HandContext, eq: float, texture: dict,
     pot = ctx.pot
     owed = ctx.owed
 
-    # Pot odds: fraction of new pot we're putting in
     if owed <= 0:
-        # Shouldn't happen if can_check is False, but be safe
         return Decision(kind="check")
-    pot_odds = owed / (pot + owed)
 
-    # Required equity (with realisation discount)
+    pot_odds = owed / (pot + owed)
     realisation = REALISATION_OOP if ctx.position in ("SB", "BB", "UTG") else REALISATION_DEFAULT
     needed_eq = pot_odds / realisation
 
@@ -190,22 +186,18 @@ def _facing_bet_decision(ctx: HandContext, eq: float, texture: dict,
     # ---- Strong: usually raise on the right SPR, otherwise call ----
     if eq >= 0.70:
         if spr_class == "low":
-            # Low SPR: commit
             return Decision(kind="raise", size_frac=SIZE_VALUE_STANDARD, intent="commit")
         if spr_class == "medium":
             return Decision(kind="raise", size_frac=SIZE_VALUE_STANDARD, intent="value")
-        # High SPR: more cautious — sometimes raise, sometimes call
         if rand.random() < 0.5:
             return Decision(kind="raise", size_frac=SIZE_VALUE_SMALL, intent="value")
         return Decision(kind="call", intent="value")
 
-    # ---- Decent: call if equity meets threshold ----
+    # ---- Decent: call if pot odds work ----
     if eq >= needed_eq + 0.10:
-        # We have enough equity plus a margin
         return Decision(kind="call", intent="value")
 
     if eq >= needed_eq:
-        # Exactly meeting threshold — call when SPR or pot odds favorable
         return Decision(kind="call", intent="thin_value")
 
     # ---- Bluff-raise on wet boards with some equity ----

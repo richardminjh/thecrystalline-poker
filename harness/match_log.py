@@ -74,6 +74,25 @@ class MatchLog:
     duration_s: float = 0.0
     errors: list[str] = field(default_factory=list)
 
+def _subject_folded_preflop(action_log: list[dict], subject_seat: int) -> bool:
+    """True if subject folded before any non-blind/fold action made the action
+    advance past preflop.
+
+    We approximate "preflop" as: actions before the action_log contains any
+    action by a seat whose previous action was a non-fold/non-blind action.
+    Simpler heuristic: subject folded AND total non-blind voluntary actions
+    in the log is small enough that no flop bet has been placed.
+
+    Cleanest approach: use the existing tag_streets utility.
+    """
+    from bot2.util.street import tag_streets
+    n_players_seen = len({a.get("seat") for a in action_log if a.get("seat") is not None})
+    tagged = tag_streets(action_log, n_players=max(n_players_seen, 2))
+    for entry in tagged:
+        if entry.get("seat") == subject_seat and entry.get("action") == "fold":
+            return entry.get("street") == "preflop"
+    return False
+
 
 def play_logged_match(
     bot_paths: list[str | Path],
@@ -176,7 +195,7 @@ def play_logged_match(
         # for now since it's always present; saw_flop is "did betting reach
         # the flop street?" which we can detect from len(community) at end
         final_board = state.get("community_cards", [])
-        saw_flop = len(final_board) >= 3
+        saw_flop = len(final_board) >= 3 and not _subject_folded_preflop(action_log, subject_seat)
         # Detect if the subject was actually at showdown.
         # A "showdown" only counts if (a) the hand reached showdown AND (b) the
         # subject didn't fold. Engine emits revealed_cards / final_board for hands
