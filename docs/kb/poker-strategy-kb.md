@@ -1,6 +1,6 @@
 # Poker Strategy Knowledge Graph
 
-**Purpose:** Rex doesn't know poker. This file is the canonical strategy reference. Every concept the bot relies on is defined here, with cross-links forming a Zettelkasten-style graph. If a future Claude session needs to reason about a poker decision, it reads here, not its training data.
+**Purpose:** Rex doesn't know poker. This file is the canonical strategy reference. Every concept the bot relies on is defined here, with cross-links forming a Zettelkasten-style graph. If a future Codex session needs to reason about a poker decision, it reads here, not its training data.
 
 **Convention:** each section is a self-contained "atomic note" with a heading, definition, and `→` links to related concepts. Most sections are <150 words.
 
@@ -55,7 +55,7 @@ Ratio of `amount_to_call : (pot + amount_to_call)`. If pot is 80 and we must cal
 → B2 (equity), C2 (continuing range).
 
 ### B2 — Equity
-Probability our hand wins at showdown given current information. Computed via Monte Carlo simulation against opponent's range. Example: AKo on a 7♠2♦5♣ flop has ~40% equity vs random hand. We use `eval7` for Monte Carlo equity in `bot/eval/equity.py`.
+Probability our hand wins at showdown given current information. Computed via Monte Carlo simulation against opponent's range. Example: AKo on a 7♠2♦5♣ flop has ~40% equity vs random hand. We use `eval7` for Monte Carlo equity in `bot2/equity.py`.
 
 → B1 (pot odds), B3 (EV), F2 (range vs hand).
 
@@ -102,7 +102,7 @@ Set of starting hands a position should play given action so far. Tighter UTG (~
 → C1, C3.
 
 ### C3 — VPIP, PFR, 3-bet%
-Tracking stats — see also `docs/specs/2026-04-25-poker-bot-design.md` Layer 2.
+Tracking stats — see also `bot2/opponent/` and `docs/specs/2026-04-25-rewrite.md`.
 - **VPIP** — voluntarily put $ in pot preflop %. Loose if >25%, nit if <18%.
 - **PFR** — preflop raise %. PFR ≈ VPIP for aggressive players; PFR << VPIP for passive.
 - **3-bet%** — % of facing-raise that gets re-raised.
@@ -150,7 +150,7 @@ Call (or fold) facing aggression with a marginal hand based on opponent profile.
 ## E. Opponent modeling
 
 ### E1 — Player archetypes
-The taxonomy in `docs/specs/2026-04-25-poker-bot-design.md` Layer 2:
+The current bot2 taxonomy is implemented through Bayesian profiles and concrete pattern detectors:
 - **Nit** — VPIP <18%, plays only premium hands. Steal blinds liberally.
 - **TAG** (Tight-Aggressive) — VPIP ~22%, PFR ~18%. Solid baseline. Default exploit.
 - **LAG** (Loose-Aggressive) — VPIP ~28%, PFR ~25%. Wide aggressive range. Trap with strong hands; 3-bet light for value.
@@ -293,7 +293,7 @@ def equity(hole, board, n_opp=1, iters=200):
 - Returning `min_raise_to - current_bet` (engine treats as illegal).
 - Returning `amount > your_stack` (engine may auto-fold; safer to convert to `all_in`).
 
-Always validate via `bot/safety.py:enforce_legality`.
+Always validate via the action conversion in `bot2/decide.py` and the fallback in `bot2/safety.py`.
 
 → Spec §3, §6.5.
 
@@ -321,4 +321,4 @@ H. Tournament ── H1 → H2 → H3
 I. Implementation ── I1 → I2 → I3 (called from spec §6)
 ```
 
-If any spec section references a concept not in this KB, **add it before writing code**. The KB is the contract that prevents Claude sessions from inventing poker reasoning from training-data noise.
+If any spec section references a concept not in this KB, **add it before writing code**. The KB is the contract that prevents Codex sessions from inventing poker reasoning from training-data noise.

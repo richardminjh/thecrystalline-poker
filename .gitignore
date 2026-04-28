@@ -22,9 +22,9 @@ harness/_sweep_bots/
 harness/archive/gen_*/
 harness/archive/_work/
 harness/archive_log.txt
+submission/
 
 # Keep these archive files
-!harness/archive/champion/
 !harness/archive/.gitkeep
 
 # Engine clone (it's a separate upstream repo)

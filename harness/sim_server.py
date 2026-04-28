@@ -128,11 +128,11 @@ import demo as _demo  # noqa: E402
 
 # Inject our bots into the lineup
 _demo.BOT_PATHS = {
-    "RexFold-Champion":   str((ROOT / "harness" / "archive" / "champion" / "bot.py").resolve()) if (ROOT / "harness" / "archive" / "champion" / "bot.py").exists() else str((ROOT / "bot" / "bot.py").resolve()),
-    "RexFold-v1":         str((ROOT / "bot" / "bot.py").resolve()),
+    "RexFold-v2":         str((ROOT / "bot2" / "bot.py").resolve()),
     "The Aggressor":      str(ENGINE_DIR / "bots" / "aggressor" / "bot.py"),
     "The Mathematician":  str(ENGINE_DIR / "bots" / "mathematician" / "bot.py"),
     "The Shark":          str(ENGINE_DIR / "bots" / "shark" / "bot.py"),
+    "Template":           str(ENGINE_DIR / "bots" / "template" / "bot.py"),
     "Pot-Odds-B":         str(ENGINE_DIR / "bots" / "ref_bot_2" / "bot.py"),
 }
 

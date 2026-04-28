@@ -4,7 +4,7 @@ docs/kb/opponent-bot-distribution.md (the user-quoted philosophy):
    game state -> hand/equity evaluator -> baseline strategy
    -> opponent adjustment -> risk control -> action
 
-Differences from RexFold-v1:
+Differences from the retired RexFold-v1 prototype:
   * Sample-capped exploit: needs 30+ hands of data before deviating from
     blueprint, vs RexFold's 12. Defends against "overfit early and self-destruct".
   * Conservative deviation magnitudes (max 1.3x, vs RexFold's 1.8x), so
@@ -15,7 +15,7 @@ Differences from RexFold-v1:
   * Hard risk control: never put >35% stack in without top-10% holding.
   * Pot-odds based call/fold; equity vs pot odds is the decision core.
 
-Self-contained — no external dependencies on the bot/ package, so it loads
+Self-contained — no external dependencies on the project bot package, so it loads
 the same way the engine's own reference bots do.
 """
 from __future__ import annotations

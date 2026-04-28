@@ -1,77 +1,125 @@
-# Poker Solver — Fullhouse Hackathon 2026
+# Poker Solver
 
-Submission bot + evolutionary harness for the Fullhouse Hackathon (Quadrature Capital, June 2026). 6-max No-Limit Texas Hold'em.
+Bot rewrite for the Fullhouse Hackathon 2026. The active implementation is
+`bot2/`; legacy v1 code and the old Ralph-loop artifacts have been removed.
 
-## Quick start
+## Current Source Of Truth
+
+- Engine contract: `fullhouse-engine/README.md`
+- Bot design: `docs/specs/2026-04-25-rewrite.md`
+- Strategy notes: `docs/kb/poker-strategy-kb.md`
+- Submission entrypoint during development: `bot2/bot.py`
+- Generated one-file submission: `submission/bot.py`
+
+The engine accepts one file named `bot.py` exposing:
+
+```python
+def decide(game_state: dict) -> dict:
+    ...
+```
+
+`bot2/bot.py` is convenient for local repo-based testing. Before submitting,
+build the self-contained one-file artifact with `harness/build_submission.py`.
+
+## Setup
+
+Use the project virtualenv. The default Homebrew `python3` may be too new and
+may not have `eval7`.
 
 ```bash
-# 1. Clone the engine (if you haven't)
+.venv/bin/python --version
+.venv/bin/python - <<'PY'
+import eval7, numpy, scipy, treys
+print("runtime ok")
+PY
+```
+
+If the engine clone is missing:
+
+```bash
 git clone https://github.com/uzlez/fullhouse-engine.git
-
-# 2. Run a single match: our bot vs the reference shark, 200 hands
-python harness/arena.py bot/bot.py fullhouse-engine/bots/shark/bot.py --hands 200
-
-# 3. Round-robin against all reference bots + our adversary zoo
-python harness/arena.py bot/bot.py \
-    fullhouse-engine/bots/template/bot.py \
-    fullhouse-engine/bots/aggressor/bot.py \
-    fullhouse-engine/bots/mathematician/bot.py \
-    fullhouse-engine/bots/shark/bot.py \
-    --hands 200
-
-# 4. Compliance + smoke tests (sandbox-safe checks)
-python tests/test_compliance.py
-
-# 5. Run the Ralph Loop (mutate -> evaluate -> archive, indefinitely)
-python harness/ralph_loop.py --population 6 --hands 100 --seeds 2 --max-time-h 8
-# Watch: tail -f harness/archive_log.txt
-# Champion bot lands at: harness/archive/champion/bot.py
 ```
 
-## Architecture
+## Common Commands
 
+```bash
+# Bot2 unit suite; pytest is not required.
+for f in tests/bot2/test_*.py; do .venv/bin/python "$f" || exit 1; done
+
+# Sandbox compliance checks for bot2.
+.venv/bin/python tests/test_compliance.py
+
+# Single heads-up smoke match.
+.venv/bin/python fullhouse-engine/sandbox/match.py \
+  bot2/bot.py fullhouse-engine/bots/shark/bot.py --hands 200
+
+# Tournament-shaped 6-max table.
+.venv/bin/python harness/arena_6max.py \
+  bot2/bot.py \
+  fullhouse-engine/bots/shark/bot.py \
+  fullhouse-engine/bots/aggressor/bot.py \
+  fullhouse-engine/bots/mathematician/bot.py \
+  fullhouse-engine/bots/template/bot.py \
+  fullhouse-engine/bots/ref_bot_2/bot.py \
+  --hands 200 --seed 42
+
+# Multi-seed 6-max sweep.
+.venv/bin/python harness/tournament_runner.py \
+  bot2/bot.py \
+  fullhouse-engine/bots/shark/bot.py \
+  fullhouse-engine/bots/aggressor/bot.py \
+  fullhouse-engine/bots/mathematician/bot.py \
+  fullhouse-engine/bots/template/bot.py \
+  fullhouse-engine/bots/ref_bot_2/bot.py \
+  --seeds 10 --hands 200
+
+# Build and smoke-test the one-file submission artifact.
+.venv/bin/python harness/build_submission.py
+.venv/bin/python fullhouse-engine/sandbox/match.py \
+  submission/bot.py fullhouse-engine/bots/template/bot.py --hands 20 --json
 ```
-bot/                          # the submission (single Python module)
-  decide.py                   # def decide(game_state) -> dict (the entrypoint)
-  bot.py                      # thin wrapper used by spec_from_file_location loaders
-  params.py                   # tunable parameters — the evolution surface
-  blueprint/preflop.py        # 6-max GTO-style preflop ranges, position-aware
-  blueprint/postflop.py       # equity + texture + SPR-driven postflop policy
-  opponent/stats.py           # per-seat counters (VPIP/PFR/3B/AF/WTSD/cbet)
-  opponent/tracker.py         # action-log replay + archetype + fingerprint
-  opponent/exploit.py         # archetype × origin -> deviation multipliers
-  eval/equity.py              # Monte Carlo equity via eval7 (treys-backed shim)
 
-harness/                      # offline (NOT submitted)
-  arena.py                    # in-process match runner (bypasses Windows sandbox bug)
-  mutation.py                 # parameter mutation, crossover, materialisation
-  ralph_loop.py               # Observe -> Test -> Improve evolutionary loop
-  opp_bots/                   # 14 adversary bots (human/ai/hybrid archetypes)
-  archive/                    # generation snapshots + champion + log
+## Repository Layout
+
+```text
+bot2/                  active bot package
+  bot.py               local loader for engine-style tests
+  decide.py            decide(game_state) entrypoint and per-match state
+  context.py           normalized engine state
+  preflop.py           preflop policy
+  postflop.py          range/equity postflop policy and commitment cap
+  ranges.py            hand-key utilities and preflop ranges
+  equity.py            eval7 Monte Carlo equity
+  opponent/            stats, Bayesian profiles, range inference, patterns
+
+harness/
+  build_submission.py  creates single-file submission/bot.py
+  arena.py             heads-up in-process match runner
+  arena_6max.py        2-9 player in-process table runner
+  tournament_runner.py multi-seed 6-max reporting
+  diagnose_losses.py   worst-hand summaries
+  bust_audit.py        bust categorization
+  match_log.py         logged match driver
+  opp_bots/            adversary/reference-style bots
+
+tests/
+  bot2/                script-style unit/integration tests
+  test_compliance.py   sandbox-contract checks for bot2
 
 docs/
-  PROJECT_OVERVIEW.md
-  CLAUDE.md                   # operating rules for future Claude sessions
-  specs/
-    2026-04-25-poker-bot-design.md      # architectural spec
-    ralph-loop-design.md                 # Observe -> Test -> Improve
-    IMPLEMENTATION_PLAN.md
+  specs/2026-04-25-rewrite.md
   kb/
-    poker-strategy-kb.md                 # Zettelkasten domain KB
-    opponent-bot-distribution.md         # field meta-strategy (AI+human+hybrid)
   decisions/
-    DECISION_LOG.md                      # every architecture choice
-    PROGRESS.md                          # autonomous build journal
-    LESSONS.md
 ```
 
-## Engine compatibility shim
+## Non-Negotiable Engine Constraints
 
-Engine and reference bots depend on `eval7`. `eval7 0.1.7` does not have a prebuilt wheel for Windows / Python 3.13 (needs MSVC build tools). We installed a `treys`-backed `eval7` shim at `~/AppData/Roaming/Python/Python313/site-packages/eval7/__init__.py` exposing the same `Card / evaluate / handtype` API. The hackathon sandbox uses Linux Docker where the real `eval7` binary works — our bot's allow-list is the same either way.
+- No network calls.
+- No runtime file I/O inside the submitted bot.
+- Runtime imports must stay within stdlib plus `eval7`, `numpy`, `scipy`, and
+  `treys`.
+- `decide()` must catch failures and return a valid action.
+- Target p99 latency below 200 ms, despite the engine's 2-second hard timeout.
 
-## Running on Linux (the actual sandbox)
-
-The real submission runs in the engine's Docker sandbox under Linux. There:
-- Real `eval7` is available — the shim is irrelevant.
-- The engine runs each bot in an isolated process with 256 MB RAM, 0.5 CPU, no network, no file I/O.
-- We use `signal.SIGALRM` for the 2 s timeout (which works on Linux but not Windows — hence our in-process arena for local development).
+Run `tests/test_compliance.py` and at least one engine match before claiming a
+bot change is done.

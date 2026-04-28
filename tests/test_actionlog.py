@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "fullhouse-engine"))
 
 from engine.game import PokerEngine, STARTING_STACK
-from bot.util.street import (
+from bot2.util.street import (
     tag_streets,
     is_preflop_aggressor,
     facing_3bet_preflop,
@@ -152,7 +152,7 @@ def test_engine_action_log_has_no_street_field():
     state = eng.apply_action(0, {"action": "raise", "amount": 250})
     log = state["action_log"]
     has_any_street = any("street" in e for e in log)
-    assert not has_any_street, "Engine started emitting 'street'! Update bot/util/street.py"
+    assert not has_any_street, "Engine started emitting 'street'! Update bot2/util/street.py"
     print(f"  ok: engine action_log entries have keys {set(log[0].keys())}")
 
 

@@ -1,6 +1,7 @@
-"""Sandbox compliance + smoke tests. Runs as a script (no pytest needed)."""
+"""Sandbox compliance + smoke tests for bot2. Runs without pytest."""
 from __future__ import annotations
 
+import importlib
 import re
 import sys
 import time
@@ -8,6 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
+BOT_DIR = ROOT / "bot2"
+BOT_MODULE = "bot2.decide"
 
 FAILED = []
 
@@ -22,9 +25,8 @@ def assertx(cond: bool, msg: str) -> None:
 
 def test_no_network_calls():
     print("[compliance] no network calls")
-    bot_dir = ROOT / "bot"
     forbidden = ["requests", "urllib", "socket.socket", "http.client", "aiohttp", "websocket"]
-    for py in bot_dir.rglob("*.py"):
+    for py in BOT_DIR.rglob("*.py"):
         text = py.read_text(encoding="utf-8")
         # Strip comments
         for line in text.splitlines():
@@ -38,8 +40,7 @@ def test_no_network_calls():
 
 def test_no_runtime_file_io():
     print("[compliance] no runtime file I/O")
-    bot_dir = ROOT / "bot"
-    for py in bot_dir.rglob("*.py"):
+    for py in BOT_DIR.rglob("*.py"):
         text = py.read_text(encoding="utf-8")
         for line in text.splitlines():
             stripped = line.strip()
@@ -55,8 +56,8 @@ def test_no_runtime_file_io():
 
 def test_decide_signature():
     print("[compliance] decide() signature")
-    from bot.decide import decide
     import inspect
+    decide = importlib.import_module(BOT_MODULE).decide
     sig = inspect.signature(decide)
     params = list(sig.parameters.keys())
     assertx(len(params) == 1, f"decide() must take exactly 1 arg, got {len(params)}")
@@ -65,7 +66,7 @@ def test_decide_signature():
 
 def test_decide_returns_valid():
     print("[compliance] decide() returns valid action")
-    from bot.decide import decide
+    decide = importlib.import_module(BOT_MODULE).decide
     state = {
         "hand_id": "h1", "street": "preflop", "seat_to_act": 0,
         "pot": 150, "community_cards": [], "current_bet": 100,
@@ -90,7 +91,7 @@ def test_decide_returns_valid():
 
 def test_decide_handles_garbage():
     print("[compliance] decide() handles bad state")
-    from bot.decide import decide
+    decide = importlib.import_module(BOT_MODULE).decide
     for bad in [{}, {"street": "preflop"}, {"junk": "x"}]:
         try:
             r = decide(bad)
@@ -101,7 +102,7 @@ def test_decide_handles_garbage():
 
 def test_latency_budget():
     print("[compliance] decide() latency p99 < 200ms")
-    from bot.decide import decide
+    decide = importlib.import_module(BOT_MODULE).decide
     import random
     random.seed(0)
     durations = []
