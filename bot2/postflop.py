@@ -157,9 +157,6 @@ def postflop_action(
     else:
         decision = _checked_to_decision(ctx, eq, texture, spr_class, rand)
 
-    # ---- Apply exploit deviations ----
-    # decision = _apply_deviations(decision, ctx, opp_profile, profile_table, eq, rand)
-
     # ---- Apply multi-street commitment cap (strict defense) ----
     decision = _apply_commitment_cap(decision, ctx, eq)
 
@@ -319,9 +316,6 @@ def _apply_commitment_cap(decision: Decision, ctx: HandContext, eq: float) -> De
     return decision
 
 
-_HAND_START_STACK_ASSUMPTION = 10000  # used for fraction calc
-
-
 def _hand_is_marginal_pair(ctx: HandContext) -> bool:
     """Hole cards form a pocket pair below TT."""
     from .ranges import hand_key
@@ -359,8 +353,7 @@ def _apply_deviations(
         return decision
 
     # Get patterns for the primary opponent
-    from .patterns import detect_patterns
-    from .exploit import (
+    from .opponent.exploit import (
         deviations_for_opponent,
         has_deviation,
         DEV_FOLD_MARGINAL_TO_BARRELS,
@@ -406,7 +399,7 @@ def _deviations_from_profile(opp_profile):
       - high turn-bet inferred from high aggression + reliable cbet
       - tight 3-bet from low three_bet posterior
     """
-    from .exploit import Deviation, DEV_FOLD_MARGINAL_TO_BARRELS
+    from .opponent.exploit import Deviation, DEV_FOLD_MARGINAL_TO_BARRELS
 
     devs = []
     # Heuristic: if cbet is high AND aggression is high AND both reliable,

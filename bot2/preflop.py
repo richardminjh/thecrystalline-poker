@@ -39,6 +39,10 @@ DEFAULT_OPEN_SIZE_BB = 2.5
 DEFAULT_3BET_MULT = 3.0      # 3-bet to N x current_bet
 DEFAULT_4BET_MULT = 2.3      # 4-bet to N x current_bet (smaller multiple, higher SPR)
 SHORT_STACK_THRESHOLD_BB = 15.0
+_NUTTED_PREFLOP = {"AA", "KK"}
+_STRONG_PREFLOP = {"AA", "KK", "QQ", "AKs"}
+_STACKOFF_3BET_RATIO = 0.18
+_STACKOFF_4BET_RATIO = 0.18
 
 
 def _take(range_: Range, key: str, rng: random.Random | None = None) -> bool:
@@ -84,6 +88,17 @@ def _three_bettor_position(ctx: HandContext) -> str | None:
     return _seat_to_position(seat, ctx.dealer_seat, ctx.n_players)
 
 
+def _pressure_ratio(ctx: HandContext) -> float:
+    """Call cost as fraction of stack available at the start of this action."""
+    return ctx.owed / max(ctx.my_stack + ctx.my_bet_this_street, 1)
+
+
+def _current_bet_ratio(ctx: HandContext) -> float:
+    """Current total bet as a fraction of our action-start stack."""
+    current_bet = ctx.raw.get("current_bet", 0) or 0
+    return current_bet / max(ctx.my_stack + ctx.my_bet_this_street, 1)
+
+
 def preflop_action(ctx: HandContext, opp_profile=None, rng: random.Random | None = None) -> Decision:
     """Return a Decision for the preflop spot described by ctx.
 
@@ -107,6 +122,12 @@ def preflop_action(ctx: HandContext, opp_profile=None, rng: random.Random | None
 
     # ---- Facing 4-bet (or more) ----
     if ctx.facing_4bet or ctx.n_preflop_raises >= 3:
+        if (_pressure_ratio(ctx) >= _STACKOFF_4BET_RATIO
+                or _current_bet_ratio(ctx) >= 0.25):
+            if key in _NUTTED_PREFLOP:
+                return Decision(kind="five_bet_shove", size_bb=eff_bb, intent="commit")
+            return Decision(kind="fold")
+
         opener_pos = _three_bettor_position(ctx) or "BTN"
         call_range = call_4bet_range(pos, opener_pos, eff_bb)
         if _take(call_range, key, rand):
@@ -120,6 +141,14 @@ def preflop_action(ctx: HandContext, opp_profile=None, rng: random.Random | None
     # ---- Facing 3-bet ----
     if ctx.facing_3bet:
         three_bettor_pos = _three_bettor_position(ctx) or "BB"
+        if (_pressure_ratio(ctx) >= _STACKOFF_3BET_RATIO
+                or _current_bet_ratio(ctx) >= 0.25):
+            if key in _NUTTED_PREFLOP:
+                return Decision(kind="four_bet", intent="value")
+            if key in _STRONG_PREFLOP and _pressure_ratio(ctx) <= 0.22:
+                return Decision(kind="call", intent="pot_control")
+            return Decision(kind="fold")
+
         # Tighten our response if 3-bettor is reliably nutted (low 3-bet freq)
         is_tight_3better = (
             opp_profile is not None

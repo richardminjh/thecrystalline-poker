@@ -138,6 +138,22 @@ def test_facing_3bet_with_jj_calls():
     print(f"  ok: JJ vs 3-bet -> call")
 
 
+def test_oversized_3bet_with_jj_folds():
+    """JJ is a normal 3-bet call, but not against stack-threatening pressure."""
+    eng = PokerEngine(
+        hand_id="t", bot_ids=["A", "B"], dealer_seat=0,
+        starting_stacks={"A": 10000, "B": 10000}, seed=42,
+    )
+    state = eng.start_hand()
+    state = eng.apply_action(0, {"action": "raise", "amount": 250})
+    state = eng.apply_action(1, {"action": "raise", "amount": 3500})
+    state["your_cards"] = ["Js", "Jh"]
+    ctx = _state_to_ctx(state)
+    d = preflop_action(ctx, rng=random.Random(0))
+    assert d.kind == "fold", f"JJ vs oversized 3-bet should fold, got {d.kind}"
+    print("  ok: JJ vs oversized 3-bet -> fold")
+
+
 def test_short_stack_aa_shoves():
     """At 12 BB AA should shove (push-fold mode)."""
     eng = PokerEngine(
@@ -200,6 +216,23 @@ def test_facing_4bet_with_jj_folds():
     d = preflop_action(ctx, rng=random.Random(0))
     assert d.kind == "fold", f"JJ vs 4-bet should fold, got {d.kind}"
     print(f"  ok: JJ vs 4-bet -> fold")
+
+
+def test_oversized_4bet_with_ako_folds():
+    """AKo is too high-variance to continue vs a stack-threatening 4-bet."""
+    eng = PokerEngine(
+        hand_id="t", bot_ids=["A", "B"], dealer_seat=0,
+        starting_stacks={"A": 10000, "B": 10000}, seed=42,
+    )
+    state = eng.start_hand()
+    state = eng.apply_action(0, {"action": "raise", "amount": 250})
+    state = eng.apply_action(1, {"action": "raise", "amount": 1200})
+    state = eng.apply_action(0, {"action": "raise", "amount": 6000})
+    state["your_cards"] = ["As", "Kh"]
+    ctx = _state_to_ctx(state)
+    d = preflop_action(ctx, rng=random.Random(0))
+    assert d.kind == "fold", f"AKo vs oversized 4-bet should fold, got {d.kind}"
+    print("  ok: AKo vs oversized 4-bet -> fold")
 
 
 def test_returns_decision_dataclass():
@@ -283,10 +316,12 @@ def main() -> int:
         test_facing_3bet_with_77_folds,
         test_facing_3bet_with_aa_4bets,
         test_facing_3bet_with_jj_calls,
+        test_oversized_3bet_with_jj_folds,
         test_short_stack_aa_shoves,
         test_short_stack_72o_folds,
         test_facing_4bet_with_aa_calls_or_shoves,
         test_facing_4bet_with_jj_folds,
+        test_oversized_4bet_with_ako_folds,
         test_returns_decision_dataclass,
         test_frequency_mixing_eventually_takes_both_branches,
         test_6max_utg_with_aa_opens,
