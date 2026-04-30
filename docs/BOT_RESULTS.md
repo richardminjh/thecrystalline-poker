@@ -90,6 +90,17 @@ Each row used 100 seeds and 200 hands. These opponents live under `harness/exter
 | External HU GTOWizard-MIT-Style | GTOWizard-MIT-Style | +5,300 | +5,109 | 3,571 | -10,000 | +10,000 | 96/100 | 96.0% | 1/100 | 1.0% | 26.5% | 25.2% | 1.8% | 72.3% | 48.9% |
 | External champion pool | Shark, G5-Champion-Style, Slumbot-CFR-Style, GTOWizard-MIT-Style, Pluribus-Lite | +9,542 | +7,508 | 10,558 | -10,000 | +42,600 | 86/100 | 86.0% | 3/100 | 3.0% | 23.5% | 19.9% | 5.3% | 63.6% | 45.0% |
 
+## High-Fidelity Opponent Track
+
+Each row used 100 seeds and 200 hands. These opponents live under `harness/high_fidelity_bots/` and carry explicit fidelity labels. `partial-port` means key strategy ideas were ported but the original source/runtime is not running; `solver-blueprint` means an embedded abstract strategy table, not full no-limit GTO.
+
+| Field | Opponents | Fidelity | Mean Delta | Median Delta | Std Dev | Min Delta | Max Delta | Wins | Win % | Busts | Bust % | VPIP | PFR | Saw Flop | Reached SD | Won at SD |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| HF HU G5 partial-port | G5-Partial-Port | partial-port | +3,850 | +4,366 | 5,616 | -10,000 | +10,000 | 79/100 | 79.0% | 4/100 | 4.0% | 26.7% | 24.9% | 2.1% | 63.1% | 59.7% |
+| HF HU Slumbot partial-port | Slumbot-Partial-Port | partial-port | +3,447 | +6,858 | 7,675 | -10,000 | +10,000 | 71/100 | 71.0% | 15/100 | 15.0% | 24.2% | 23.8% | 9.2% | 48.8% | 68.4% |
+| HF HU abstract CFR blueprint | Abstract-CFR-Blueprint | solver-blueprint | +2,636 | +7,696 | 8,568 | -10,000 | +10,000 | 66/100 | 66.0% | 26/100 | 26.0% | 26.5% | 25.9% | 15.8% | 48.9% | 65.9% |
+| High-fidelity mixed pool | Shark, G5-Partial-Port, Slumbot-Partial-Port, Abstract-CFR-Blueprint, Pluribus-Lite | mixed | +6,935 | +5,465 | 13,916 | -10,000 | +45,080 | 62/100 | 62.0% | 21/100 | 21.0% | 24.6% | 21.6% | 7.1% | 51.9% | 55.3% |
+
 ## Zoo Opponent Behavior Glossary
 
 | Bot | Behavior summary |

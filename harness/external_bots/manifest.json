@@ -7,6 +7,7 @@
       "source_commit": "a2403f558f18f2d1a80effdb4102b3e49bd1e0ff",
       "source_license": "MIT",
       "original_variant": "ACPC 2018 six-player no-limit Texas Hold'em",
+      "fidelity_tier": "archetype",
       "status": "runnable_fullhouse_adapter",
       "adaptation_notes": "Original code was not vendored. Adapter implements a compact expectiminimax/range-aware champion archetype suitable for Fullhouse's decide(game_state) interface."
     },
@@ -17,6 +18,7 @@
       "source_commit": "a74c99dd5e6e2fb50118e3990a25210e9dd0f6b3",
       "source_license": "MIT",
       "original_variant": "Hold'em-like CFR/MCCFR solving framework",
+      "fidelity_tier": "archetype",
       "status": "runnable_fullhouse_adapter",
       "adaptation_notes": "Original code was not vendored. Adapter models public CFR-style action abstraction, bucketed equities, and mixed strategies within Fullhouse runtime limits."
     },
@@ -27,6 +29,7 @@
       "source_commit": "9b7a1dd5440a662da0135a937da4a9c07f7dee57",
       "source_license": "MIT",
       "original_variant": "MIT Pokerbots 2024 Auction Hold'em",
+      "fidelity_tier": "archetype",
       "status": "runnable_fullhouse_adapter",
       "adaptation_notes": "Original code was not vendored. Adapter borrows the filter-pipeline idea and implements a conservative GTO-training-house style NLHE opponent."
     }
@@ -38,6 +41,7 @@
       "source_commit": "9674d106e9830b8ea02745d7d8ec57f188a79a1d",
       "source_license": "GPL-3.0",
       "original_variant": "MIT Pokerbots 2017",
+      "fidelity_tier": "reference-only",
       "status": "reference_only",
       "reason": "GPL-licensed; do not vendor into tracked runnable code without accepting GPL obligations."
     },
@@ -47,6 +51,7 @@
       "source_commit": "ab4ff9f7bfb987d3eff8b93cc8027923933a342d",
       "source_license": "not verified from repository page",
       "original_variant": "6-max no-limit Hold'em Pluribus-inspired implementation",
+      "fidelity_tier": "reference-only",
       "status": "reference_only",
       "reason": "License unclear and repository appears WIP; use only as strategic reference until license is verified."
     },
@@ -56,9 +61,9 @@
       "source_commit": "eb214d7cd821313c40a9353ddebf6d80f5d74174",
       "source_license": "not verified",
       "original_variant": "MIT Pokerbots 2026 Toss'em Hold'em",
+      "fidelity_tier": "reference-only",
       "status": "reference_only",
       "reason": "Variant mismatch and license not verified; use for CFR/opponent-profiling ideas only."
     }
   ]
 }
-

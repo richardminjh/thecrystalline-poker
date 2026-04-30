@@ -1,0 +1,62 @@
+{
+  "fidelity_tiers": {
+    "archetype": "Hand-written behavioral approximation.",
+    "partial-port": "Key public strategy ideas are ported, but the original engine, variant, or full source is not running.",
+    "source-faithful": "Original permissively licensed code runs with only a thin Fullhouse adapter.",
+    "solver-blueprint": "Runtime uses compact abstracted strategy tables generated or exported offline; not full GTO unless explicitly stated."
+  },
+  "bots": [
+    {
+      "name": "G5-Partial-Port",
+      "path": "harness/high_fidelity_bots/partial_ports/g5_partial_port.py",
+      "fidelity_tier": "partial-port",
+      "source_url": "https://github.com/Nemandza82/g5-poker-bot",
+      "source_commit": "a2403f558f18f2d1a80effdb4102b3e49bd1e0ff",
+      "source_license": "MIT",
+      "original_variant": "ACPC 2018 six-player no-limit Texas Hold'em",
+      "dependencies": ["eval7"],
+      "variant_mismatch": "ACPC protocol and stack/action abstractions differ from Fullhouse.",
+      "known_deviations": "Does not run original C++/C# engine client or trained data. Ports range-robust equity and conservative expectiminimax-style action selection only.",
+      "source_faithful_status": "not source-faithful; source build should be kept isolated outside submitted bot runtime"
+    },
+    {
+      "name": "Slumbot-Partial-Port",
+      "path": "harness/high_fidelity_bots/partial_ports/slumbot_partial_port.py",
+      "fidelity_tier": "partial-port",
+      "source_url": "https://github.com/ericgjackson/slumbot2019",
+      "source_commit": "a74c99dd5e6e2fb50118e3990a25210e9dd0f6b3",
+      "source_license": "MIT",
+      "original_variant": "Hold'em-like CFR/MCCFR solving framework",
+      "dependencies": ["eval7"],
+      "variant_mismatch": "Original framework expects generated strategy files and native binaries; Fullhouse runtime expects one Python decide() file.",
+      "known_deviations": "Does not load original strategy checkpoints. Ports action abstraction and bucketed mixed strategy behavior only.",
+      "source_faithful_status": "not source-faithful; native build/training remains an offline follow-up"
+    },
+    {
+      "name": "Abstract-CFR-Blueprint",
+      "path": "harness/high_fidelity_bots/solver_blueprint/abstract_cfr_blueprint.py",
+      "fidelity_tier": "solver-blueprint",
+      "source_url": null,
+      "source_commit": null,
+      "source_license": "repo-local",
+      "original_variant": "Fullhouse no-limit Texas Hold'em abstraction",
+      "dependencies": ["eval7"],
+      "variant_mismatch": "Uses coarse hand buckets and discrete actions; not full-game no-limit GTO.",
+      "known_deviations": "Embedded compact blueprint table; no live solving and no large offline CFR checkpoint yet.",
+      "source_faithful_status": "not applicable"
+    }
+  ],
+  "source_faithful_candidates": [
+    {
+      "source_url": "https://github.com/Nemandza82/g5-poker-bot",
+      "source_commit": "a2403f558f18f2d1a80effdb4102b3e49bd1e0ff",
+      "next_step": "Clone outside the repo, build native decision core, then wrap it behind a Fullhouse subprocess adapter if licensing and runtime isolation remain acceptable."
+    },
+    {
+      "source_url": "https://github.com/ericgjackson/slumbot2019",
+      "source_commit": "a74c99dd5e6e2fb50118e3990a25210e9dd0f6b3",
+      "next_step": "Generate a small Hold'em abstraction checkpoint offline, export a compact table, and compare frequencies against the Python partial-port."
+    }
+  ]
+}
+

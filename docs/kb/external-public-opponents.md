@@ -6,11 +6,11 @@ adapters. They do not vendor third-party source code.
 
 ## Runnable Adapter Sources
 
-| Adapter | Source | License | Source commit | Role |
-|---|---|---|---|---|
-| G5-Champion-Style | https://github.com/Nemandza82/g5-poker-bot | MIT | `a2403f558f18f2d1a80effdb4102b3e49bd1e0ff` | ACPC champion-style robust range opponent |
-| Slumbot-CFR-Style | https://github.com/ericgjackson/slumbot2019 | MIT | `a74c99dd5e6e2fb50118e3990a25210e9dd0f6b3` | CFR/action-abstraction pressure opponent |
-| GTOWizard-MIT-Style | https://github.com/gtowizard-ai/mitpoker-2024 | MIT | `9b7a1dd5440a662da0135a937da4a9c07f7dee57` | MIT/GTO training-house style filtered policy |
+| Adapter | Fidelity | Source | License | Source commit | Role |
+|---|---|---|---|---|---|
+| G5-Champion-Style | `archetype` | https://github.com/Nemandza82/g5-poker-bot | MIT | `a2403f558f18f2d1a80effdb4102b3e49bd1e0ff` | ACPC champion-style robust range opponent |
+| Slumbot-CFR-Style | `archetype` | https://github.com/ericgjackson/slumbot2019 | MIT | `a74c99dd5e6e2fb50118e3990a25210e9dd0f6b3` | CFR/action-abstraction pressure opponent |
+| GTOWizard-MIT-Style | `archetype` | https://github.com/gtowizard-ai/mitpoker-2024 | MIT | `9b7a1dd5440a662da0135a937da4a9c07f7dee57` | MIT/GTO training-house style filtered policy |
 
 ## Reference-Only Sources
 
@@ -50,4 +50,3 @@ Champion-pool sweep:
   harness/opp_bots/sota/bot_pluribus_lite.py \
   --seeds 100 --hands 200 --label "External champion pool"
 ```
-
