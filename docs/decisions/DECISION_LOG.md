@@ -58,7 +58,7 @@ supported again.
 ## 2026-04-30-01 — Prefer no-Aggressor exploit overlays
 
 **Context:** A 50-seed no-Aggressor 6-max diagnostic with a copied Shark seat
-showed RexFold-v2 was stable and profitable, but likely left value on the
+showed TheCrystalline was stable and profitable, but likely left value on the
 table against passive/tight reference bots.
 
 **Options considered:** Retune the whole strategy / keep tuning for Aggressor /

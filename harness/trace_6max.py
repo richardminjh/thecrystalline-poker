@@ -21,7 +21,7 @@ def load(path):
 
 
 bot_paths = [
-    ("RexFold-v2", "bot2/bot.py"),
+    ("TheCrystalline", "bot2/bot.py"),
     ("Shark", "fullhouse-engine/bots/shark/bot.py"),
     ("Aggressor", "fullhouse-engine/bots/aggressor/bot.py"),
     ("Math", "fullhouse-engine/bots/mathematician/bot.py"),
@@ -51,16 +51,16 @@ for hand_idx in range(TRACE_HANDS):
     )
     state = engine.start_hand()
 
-    # Find RexFold's hole cards
-    rex_seat = alive.index("RexFold-v2") if "RexFold-v2" in alive else None
-    if rex_seat is None:
-        print(f"\n=== hand {hand_idx}: RexFold busted, skipping ===")
+    # Find TheCrystalline's hole cards
+    bot_seat = alive.index("TheCrystalline") if "TheCrystalline" in alive else None
+    if bot_seat is None:
+        print(f"\n=== hand {hand_idx}: TheCrystalline busted, skipping ===")
         continue
-    rex_hole = [str(c) for c in engine.players[rex_seat].hole_cards]
+    bot_hole = [str(c) for c in engine.players[bot_seat].hole_cards]
 
-    # Compute what position RexFold is in
+    # Compute what position TheCrystalline is in
     n = len(alive)
-    rel = (rex_seat - (dealer % n)) % n
+    rel = (bot_seat - (dealer % n)) % n
     position_table = {
         2: ["SB", "BB"],
         3: ["BTN", "SB", "BB"],
@@ -68,17 +68,17 @@ for hand_idx in range(TRACE_HANDS):
         5: ["BTN", "SB", "BB", "UTG", "CO"],
         6: ["BTN", "SB", "BB", "UTG", "MP", "CO"],
     }
-    rex_pos = position_table.get(n, ["?"])[rel] if rel < len(position_table.get(n, [])) else "?"
+    bot_pos = position_table.get(n, ["?"])[rel] if rel < len(position_table.get(n, [])) else "?"
 
-    print(f"\n=== hand {hand_idx}: {n}-handed, RexFold at seat {rex_seat} ({rex_pos}), hole={rex_hole}, stack={stacks['RexFold-v2']} ===")
+    print(f"\n=== hand {hand_idx}: {n}-handed, TheCrystalline at seat {bot_seat} ({bot_pos}), hole={bot_hole}, stack={stacks['TheCrystalline']} ===")
 
     while state.get("type") == "action_request":
         seat = state["seat_to_act"]
         actor = alive[seat]
         decide_idx = names.index(actor)
         action = decides[decide_idx](state)
-        if actor == "RexFold-v2":
-            print(f"   RexFold ({rex_pos}, owed={state['amount_owed']}, pot={state['pot']}, can_check={state['can_check']}) -> {action}")
+        if actor == "TheCrystalline":
+            print(f"   TheCrystalline ({bot_pos}, owed={state['amount_owed']}, pot={state['pot']}, can_check={state['can_check']}) -> {action}")
         else:
             print(f"   {actor:8s} -> {action}")
         state = engine.apply_action(seat, action)

@@ -1,6 +1,6 @@
 # Poker Strategy Knowledge Graph
 
-**Purpose:** Rex doesn't know poker. This file is the canonical strategy reference. Every concept the bot relies on is defined here, with cross-links forming a Zettelkasten-style graph. If a future Codex session needs to reason about a poker decision, it reads here, not its training data.
+**Purpose:** TheCrystalline does not know poker. This file is the canonical strategy reference. Every concept the bot relies on is defined here, with cross-links forming a Zettelkasten-style graph. If a future Codex session needs to reason about a poker decision, it reads here, not its training data.
 
 **Convention:** each section is a self-contained "atomic note" with a heading, definition, and `→` links to related concepts. Most sections are <150 words.
 

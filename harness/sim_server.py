@@ -128,7 +128,7 @@ import demo as _demo  # noqa: E402
 
 # Inject our bots into the lineup
 _demo.BOT_PATHS = {
-    "RexFold-v2":         str((ROOT / "bot2" / "bot.py").resolve()),
+    "TheCrystalline":     str((ROOT / "bot2" / "bot.py").resolve()),
     "The Aggressor":      str(ENGINE_DIR / "bots" / "aggressor" / "bot.py"),
     "The Mathematician":  str(ENGINE_DIR / "bots" / "mathematician" / "bot.py"),
     "The Shark":          str(ENGINE_DIR / "bots" / "shark" / "bot.py"),

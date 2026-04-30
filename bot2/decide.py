@@ -6,7 +6,7 @@ from .safety import safe_action
 from .opponent.stats import StatTracker
 from .opponent.profile import ProfileTable
 
-BOT_NAME = "RexFold-v2"
+BOT_NAME = "TheCrystalline"
 BOT_AVATAR = "robot_2"
 
 # --- Per-match opponent state ---
