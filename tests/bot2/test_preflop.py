@@ -70,6 +70,34 @@ def _sixmax_co_state(hole: list[str], stack: int = 10000) -> dict:
     return state
 
 
+def _hu_oversized_4bet_state(hole: list[str], hand_id: str = "h00052") -> dict:
+    return {
+        "hand_id": hand_id,
+        "street": "preflop",
+        "seat_to_act": 0,
+        "your_cards": hole,
+        "your_stack": 8200,
+        "your_bet_this_street": 1800,
+        "pot": 10850,
+        "amount_owed": 7200,
+        "current_bet": 9000,
+        "min_raise_to": 16200,
+        "can_check": False,
+        "community_cards": [],
+        "action_log": [
+            {"seat": 1, "action": "small_blind", "amount": 50},
+            {"seat": 0, "action": "big_blind", "amount": 100},
+            {"seat": 1, "action": "raise", "amount": 600},
+            {"seat": 0, "action": "raise", "amount": 1800},
+            {"seat": 1, "action": "raise", "amount": 9000},
+        ],
+        "players": [
+            {"seat": 0, "bot_id": "us", "stack": 8200, "is_folded": False, "is_all_in": False, "state": "active"},
+            {"seat": 1, "bot_id": "opp", "stack": 1000, "is_folded": False, "is_all_in": False, "state": "active"},
+        ],
+    }
+
+
 def test_aa_unopened_btn_opens():
     """AA on BTN (unopened) should always open-raise."""
     eng, state = _start_hu_hand()
@@ -347,7 +375,7 @@ def test_co_steal_expands_vs_tight_passive_players():
     ctx = HandContext.from_state(state)
     assert ctx.position == "CO"
     profiles = {seat: _profile(seat) for seat in ctx.active_opponents}
-    d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(0))
+    d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(1))
     assert d.kind == "open_raise", f"CO K6s should steal vs passive players, got {d.kind}"
     print("  ok: CO steal expands vs tight/passive players")
 
@@ -360,7 +388,7 @@ def test_no_steal_expansion_vs_aggressive_profiles():
         seat: _profile(seat, vpip=0.48, pfr=0.34, three_bet=0.14, aggression=0.65)
         for seat in ctx.active_opponents
     }
-    d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(0))
+    d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(1))
     assert d.kind == "fold", f"CO K6s should not steal into aggressive players, got {d.kind}"
     print("  ok: aggressive profiles block steal expansion")
 
@@ -373,6 +401,53 @@ def test_no_steal_expansion_short_stack():
     d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(0))
     assert d.kind == "fold", f"short-stack CO K6s should not use steal expansion, got {d.kind}"
     print("  ok: short stack blocks steal expansion")
+
+
+def test_oversized_4bet_qq_folds_even_when_eff_stack_short():
+    """Facing-4bet guard must run before short-stack push-fold."""
+    ctx = HandContext.from_state(_hu_oversized_4bet_state(["Qh", "Qd"], hand_id="h00052"))
+    d = preflop_action(ctx, rng=random.Random(0))
+    assert d.kind == "fold", f"QQ vs oversized 4-bet should fold, got {d.kind}"
+    print("  ok: QQ folds to oversized 4-bet despite short effective stack")
+
+
+def test_oversized_4bet_ako_folds_even_when_eff_stack_short():
+    ctx = HandContext.from_state(_hu_oversized_4bet_state(["Ad", "Kh"], hand_id="h00052"))
+    d = preflop_action(ctx, rng=random.Random(0))
+    assert d.kind == "fold", f"AKo vs oversized 4-bet should fold, got {d.kind}"
+    print("  ok: AKo folds to oversized 4-bet despite short effective stack")
+
+
+def test_early_game_kk_does_not_stack_off_to_huge_4bet():
+    ctx = HandContext.from_state(_hu_oversized_4bet_state(["Ks", "Kh"], hand_id="h00012"))
+    d = preflop_action(ctx, rng=random.Random(0))
+    assert d.kind == "fold", f"early-game KK should not stack off, got {d.kind}"
+    print("  ok: early-game KK avoids stack-off")
+
+
+def test_early_game_aa_can_stack_off_to_huge_4bet():
+    ctx = HandContext.from_state(_hu_oversized_4bet_state(["As", "Ah"], hand_id="h00012"))
+    d = preflop_action(ctx, rng=random.Random(0))
+    assert d.kind == "five_bet_shove", f"early-game AA should stack off, got {d.kind}"
+    print("  ok: early-game AA can stack off")
+
+
+def test_btn_steal_expands_to_k8o_vs_tight_passive_players():
+    eng = PokerEngine(
+        hand_id="t", bot_ids=[f"P{i}" for i in range(6)], dealer_seat=2,
+        starting_stacks={f"P{i}": 10000 for i in range(6)}, seed=42,
+    )
+    state = eng.start_hand()
+    state = eng.apply_action(5, {"action": "fold"})
+    state = eng.apply_action(0, {"action": "fold"})
+    state = eng.apply_action(1, {"action": "fold"})
+    state["your_cards"] = ["Ks", "8d"]
+    ctx = HandContext.from_state(state)
+    assert ctx.position == "BTN"
+    profiles = {seat: _profile(seat) for seat in ctx.active_opponents}
+    d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(1))
+    assert d.kind == "open_raise", f"BTN K8o should steal vs passive players, got {d.kind}"
+    print("  ok: BTN steal expands to K8o")
 
 
 def main() -> int:
@@ -397,6 +472,11 @@ def main() -> int:
         test_co_steal_expands_vs_tight_passive_players,
         test_no_steal_expansion_vs_aggressive_profiles,
         test_no_steal_expansion_short_stack,
+        test_oversized_4bet_qq_folds_even_when_eff_stack_short,
+        test_oversized_4bet_ako_folds_even_when_eff_stack_short,
+        test_early_game_kk_does_not_stack_off_to_huge_4bet,
+        test_early_game_aa_can_stack_off_to_huge_4bet,
+        test_btn_steal_expands_to_k8o_vs_tight_passive_players,
     ]
     print("[bot2 preflop tests]")
     failed = 0

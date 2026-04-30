@@ -114,6 +114,15 @@ Standard 6-max GTO opens are 2.5×BB. SB opens larger (3×) due to OOP and extra
 
 → A2, C1.
 
+### C5 — Early stack preservation
+In chip-EV tournaments with weak/passive fields, avoiding early ruin can be
+worth more than taking thin preflop flips. Before enough hands have passed to
+build a stack and profile reads, stack-threatening preflop continues should be
+restricted to literal nuts. For this bot, that means AA before hand 20; QQ/AK
+and bluff 4-bets should fold to huge 4-bets or jams.
+
+→ B3, G2.
+
 ---
 
 ## D. Postflop fundamentals

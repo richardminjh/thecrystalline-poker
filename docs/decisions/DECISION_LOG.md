@@ -75,3 +75,22 @@ policy and can be disabled or narrowed without changing the engine interface.
 **Triggers for revisit:** No-Aggressor sweeps lose the 0% bust profile, worst
 seed degrades materially, or a real contest field proves aggressive enough that
 the steal/value overlays are counter-exploited.
+
+## 2026-04-30-02 — Cap early and oversized preflop stack-offs
+
+**Context:** A 200-seed no-Aggressor diagnostic showed most severe losses came
+from non-nutted hands shoving over huge 4-bets after the effective stack had
+dropped low enough to trigger push-fold logic before 4-bet defense.
+
+**Options considered:** Keep all QQ+/AK stack-offs / fold all non-AA hands to
+large 4-bets / make the early-game rule stricter than later hands.
+
+**Decision:** Handle 3-bet/4-bet defense before push-fold, fold non-nutted
+hands to stack-threatening 4-bets, and before hand 20 commit stacks only with
+AA. Keep AA as the literal-nuts early stack-off hand; allow KK after the early
+phase when existing pressure guards permit it.
+
+**Reversibility:** Easy. The rule is localized in preflop policy.
+
+**Triggers for revisit:** The bot misses too much value versus loose 4-bet
+jammers, or later diagnostics show AA-only early stack-offs are too conservative.

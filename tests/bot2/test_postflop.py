@@ -25,6 +25,7 @@ from bot2.postflop import (
     _board_texture,
     _checked_to_decision,
     _checked_to_river_decision,
+    _bb_limp_probe_decision,
     _cbet_bluff_frequency,
     _river_facing_bet_decision,
     _spr_class,
@@ -317,6 +318,30 @@ def test_multiway_river_thin_value_stays_conservative():
     print("  ok: multiway river thin value remains checked")
 
 
+def test_bb_limp_probe_bets_dry_flop_with_equity():
+    """BB should probe often after SB limp/checks on dry boards."""
+    ctx = _build_ctx(
+        street="flop",
+        hole=("Qh", "9d"),
+        board=("Kd", "9c", "2s"),
+        pot=200,
+        can_check=True,
+        position="BB",
+        action_log=[
+            {"seat": 1, "action": "small_blind", "amount": 50},
+            {"seat": 0, "action": "big_blind", "amount": 100},
+            {"seat": 1, "action": "call", "amount": 50},
+            {"seat": 0, "action": "check", "amount": 0},
+            {"seat": 1, "action": "check", "amount": 0},
+        ],
+    )
+    d = _bb_limp_probe_decision(
+        ctx, eq=0.40, texture=_board_texture(ctx.board), rand=random.Random(1)
+    )
+    assert d is not None and d.kind == "bet", f"BB limp probe should bet, got {d}"
+    print("  ok: BB limp probe bets dry flop")
+
+
 def test_river_bluff_with_air_on_paired_board():
     """River with air, opponent showed weakness — sometimes bluff."""
     bets = 0
@@ -354,6 +379,7 @@ def main() -> int:
         test_folds_to_aggression_raises_dry_cbet_frequency,
         test_passive_river_bet_folds_marginal_hands,
         test_multiway_river_thin_value_stays_conservative,
+        test_bb_limp_probe_bets_dry_flop_with_equity,
         test_river_bluff_with_air_on_paired_board,
     ]
     print("[bot2 postflop tests]")

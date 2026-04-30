@@ -218,6 +218,9 @@ def _checked_to_decision(ctx: HandContext, eq: float, texture: dict,
     deviations = deviations or []
     if ctx.street == "river":
         return _checked_to_river_decision(ctx, eq, texture, deviations, rand)
+    probe = _bb_limp_probe_decision(ctx, eq, texture, rand)
+    if probe is not None:
+        return probe
 
     # ---- Very strong: bet large for value ----
     if eq >= 0.80:
@@ -253,6 +256,48 @@ def _checked_to_decision(ctx: HandContext, eq: float, texture: dict,
 
     # ---- Default: check ----
     return Decision(kind="check")
+
+
+def _bb_limp_probe_decision(
+    ctx: HandContext,
+    eq: float,
+    texture: dict,
+    rand: random.Random,
+) -> Decision | None:
+    """Probe selectively from BB after SB limps and checks postflop."""
+    if ctx.position != "BB" or ctx.street not in ("flop", "turn"):
+        return None
+    if len(ctx.active_opponents) != 1 or not ctx.can_check:
+        return None
+    if not _is_limped_bb_pot(ctx):
+        return None
+    if ctx.street == "flop":
+        if eq >= 0.55:
+            return Decision(kind="bet", size_frac=SIZE_VALUE_SMALL, intent="thin_value")
+        if texture.get("dry") and eq >= 0.33 and rand.random() < 0.55:
+            return Decision(kind="bet", size_frac=SIZE_BLUFF_DRY, intent="probe")
+    if ctx.street == "turn":
+        if eq >= 0.58:
+            return Decision(kind="bet", size_frac=SIZE_VALUE_SMALL, intent="thin_value")
+        if texture.get("dry") and eq >= 0.40 and rand.random() < 0.35:
+            return Decision(kind="bet", size_frac=SIZE_BLUFF_DRY, intent="probe")
+    return None
+
+
+def _is_limped_bb_pot(ctx: HandContext) -> bool:
+    """True when no one raised preflop and we checked BB after at least one limp."""
+    preflop = [a for a in ctx.tagged_log if a.get("street") == "preflop"]
+    if any(a.get("action") in ("raise", "all_in") for a in preflop):
+        return False
+    saw_limp = any(
+        a.get("seat") != ctx.my_seat and a.get("action") == "call"
+        for a in preflop
+    )
+    bb_checked = any(
+        a.get("seat") == ctx.my_seat and a.get("action") == "check"
+        for a in preflop
+    )
+    return saw_limp and bb_checked
 
 
 def _collect_deviations(ctx: HandContext, opp_profile=None, stat_tracker=None) -> list:

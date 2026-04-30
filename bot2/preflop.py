@@ -40,9 +40,11 @@ DEFAULT_3BET_MULT = 3.0      # 3-bet to N x current_bet
 DEFAULT_4BET_MULT = 2.3      # 4-bet to N x current_bet (smaller multiple, higher SPR)
 SHORT_STACK_THRESHOLD_BB = 15.0
 _NUTTED_PREFLOP = {"AA", "KK"}
+_EARLY_GAME_NUTS = {"AA"}
 _STRONG_PREFLOP = {"AA", "KK", "QQ", "AKs"}
 _STACKOFF_3BET_RATIO = 0.18
 _STACKOFF_4BET_RATIO = 0.18
+_EARLY_HAND_STACKOFF_LIMIT = 20
 
 
 def _take(range_: Range, key: str, rng: random.Random | None = None) -> bool:
@@ -99,6 +101,28 @@ def _current_bet_ratio(ctx: HandContext) -> float:
     return current_bet / max(ctx.my_stack + ctx.my_bet_this_street, 1)
 
 
+def _hand_index(ctx: HandContext) -> int | None:
+    """Parse engine hand ids like h00017; return None if unavailable."""
+    hand_id = ctx.raw.get("hand_id")
+    if not isinstance(hand_id, str):
+        return None
+    digits = "".join(ch for ch in hand_id if ch.isdigit())
+    if not digits:
+        return None
+    try:
+        return int(digits)
+    except ValueError:
+        return None
+
+
+def _early_game_stackoff_allowed(ctx: HandContext, key: str) -> bool:
+    """Before hand 20, commit stacks only with literal preflop nuts."""
+    hand_idx = _hand_index(ctx)
+    if hand_idx is None or hand_idx >= _EARLY_HAND_STACKOFF_LIMIT:
+        return True
+    return key in _EARLY_GAME_NUTS
+
+
 def preflop_action(
     ctx: HandContext,
     opp_profile=None,
@@ -116,19 +140,12 @@ def preflop_action(
     eff_bb = ctx.eff_stack_bb
     depth = stack_depth_class(eff_bb)
 
-    # ---- Short stack: push-fold mode ----
-    if eff_bb <= SHORT_STACK_THRESHOLD_BB:
-        push_range = shoving_range(eff_bb, pos)
-        if _take(push_range, key, rand):
-            return Decision(kind="shove", size_bb=eff_bb, intent="commit")
-        if ctx.can_check:
-            return Decision(kind="check")
-        return Decision(kind="fold")
-
     # ---- Facing 4-bet (or more) ----
     if ctx.facing_4bet or ctx.n_preflop_raises >= 3:
         if (_pressure_ratio(ctx) >= _STACKOFF_4BET_RATIO
                 or _current_bet_ratio(ctx) >= 0.25):
+            if not _early_game_stackoff_allowed(ctx, key):
+                return Decision(kind="fold")
             if key in _NUTTED_PREFLOP:
                 return Decision(kind="five_bet_shove", size_bb=eff_bb, intent="commit")
             return Decision(kind="fold")
@@ -139,7 +156,7 @@ def preflop_action(
             return Decision(kind="call", intent="commit")
         # Premium re-raise = 5-bet shove
         five_bet_value = {"AA", "KK"}
-        if key in five_bet_value:
+        if key in five_bet_value and _early_game_stackoff_allowed(ctx, key):
             return Decision(kind="five_bet_shove", size_bb=eff_bb, intent="commit")
         return Decision(kind="fold")
 
@@ -148,6 +165,8 @@ def preflop_action(
         three_bettor_pos = _three_bettor_position(ctx) or "BB"
         if (_pressure_ratio(ctx) >= _STACKOFF_3BET_RATIO
                 or _current_bet_ratio(ctx) >= 0.25):
+            if not _early_game_stackoff_allowed(ctx, key):
+                return Decision(kind="fold")
             if key in _NUTTED_PREFLOP:
                 return Decision(kind="four_bet", intent="value")
             if key in _STRONG_PREFLOP and _pressure_ratio(ctx) <= 0.22:
@@ -184,6 +203,15 @@ def preflop_action(
             call_r = {k: v for k, v in call_r.items() if k in ("AQs", "KQs")}
         if _take(call_r, key, rand):
             return Decision(kind="call", intent="value")
+        return Decision(kind="fold")
+
+    # ---- Short stack: push-fold mode ----
+    if eff_bb <= SHORT_STACK_THRESHOLD_BB:
+        push_range = shoving_range(eff_bb, pos)
+        if _take(push_range, key, rand):
+            return Decision(kind="shove", size_bb=eff_bb, intent="commit")
+        if ctx.can_check:
+            return Decision(kind="check")
         return Decision(kind="fold")
 
     # ---- Facing single open ----
@@ -272,6 +300,7 @@ def _apply_steal_expansion(open_r: Range, ctx: HandContext, profile_table=None) 
             "K6s": 1.0, "K5s": 1.0, "K4s": 0.8, "K3s": 0.8, "K2s": 0.8,
             "Q8s": 1.0, "Q7s": 0.8, "J8s": 0.8, "T7s": 0.6,
             "A9o": 0.8, "A8o": 0.6, "KTo": 0.8, "QTo": 0.6,
+            "K9o": 0.7, "Q9o": 0.6, "JTo": 0.6,
         }
     elif ctx.position == "BTN":
         additions = {
@@ -279,11 +308,15 @@ def _apply_steal_expansion(open_r: Range, ctx: HandContext, profile_table=None) 
             "K9o": 1.0, "Q9o": 0.8, "J9o": 0.8,
             "Q4s": 0.8, "Q3s": 0.7, "Q2s": 0.7,
             "J6s": 0.8, "J5s": 0.7, "T6s": 0.7, "96s": 0.6,
+            "K8o": 0.8, "K7o": 0.7, "K6o": 0.6,
+            "Q8o": 0.7, "J8o": 0.6, "T8o": 0.6, "98o": 0.6,
         }
     else:  # SB
         additions = {
-            "K8o": 0.8, "K7o": 0.7, "Q8o": 0.7, "J8o": 0.6,
-            "T8o": 0.6, "98o": 0.6, "42s": 0.6, "32s": 0.6,
+            "K8o": 0.9, "K7o": 0.8, "K6o": 0.7, "K5o": 0.6,
+            "Q8o": 0.8, "Q7o": 0.7, "J8o": 0.7, "J7o": 0.6,
+            "T8o": 0.7, "T7o": 0.6, "98o": 0.7, "87o": 0.6,
+            "42s": 0.6, "32s": 0.6,
         }
 
     for key, weight in additions.items():
