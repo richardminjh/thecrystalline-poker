@@ -19,6 +19,19 @@ _LAST_ACTION_LOG: list[dict] = []
 _LAST_N_PLAYERS: int = 0
 
 
+def reset_match_state() -> None:
+    """Reset per-match opponent tracking for in-process harnesses.
+
+    The engine normally starts a fresh Python process per match. Local harnesses
+    run many matches in one process, so they call this hook between seeds.
+    """
+    global _TRACKER, _LAST_HAND_ID, _LAST_ACTION_LOG, _LAST_N_PLAYERS
+    _TRACKER = StatTracker()
+    _LAST_HAND_ID = None
+    _LAST_ACTION_LOG = []
+    _LAST_N_PLAYERS = 0
+
+
 def decide(game_state: dict) -> dict:
     """Engine-facing entry point.
 

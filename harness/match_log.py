@@ -30,6 +30,9 @@ def _load_bot(path: str | Path) -> tuple[Callable[[dict], dict], str]:
     spec.loader.exec_module(mod)
     if not hasattr(mod, "decide"):
         raise AttributeError(f"{path} has no decide() function")
+    reset = getattr(mod, "reset_match_state", None)
+    if callable(reset):
+        reset()
     name = getattr(mod, "BOT_NAME", path.parent.name or path.stem)
     return mod.decide, name
 

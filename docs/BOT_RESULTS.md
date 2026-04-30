@@ -41,41 +41,43 @@ Each sweep used 100 seeds and 200 hands per match. `Reached SD` is measured as s
 
 Each row used 100 seeds and 200 hands per match. The mixed zoo tables exhaust the existing `harness/opp_bots` pool; the final table uses the one remaining zoo bot plus four engine reference bots to keep the table 6-max.
 
+These rows were corrected after adding per-match tracker reset support to the in-process harness. Earlier zoo sweeps overstated some heads-up bust rates because opponent history leaked across seeds in the same Python process.
+
 | Table | Opponents | Mean Delta | Median Delta | Std Dev | Min Delta | Max Delta | Wins | Win % | Busts | Bust % | VPIP | PFR | Saw Flop | Reached SD | Won at SD |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Zoo mixed 1 | AI v1, AI v2, AI v3, MIT-Winner, Neuron-Poker | +7,365 | +4,265 | 12,485 | -10,000 | +45,050 | 72/100 | 72.0% | 7/100 | 7.0% | 25.1% | 23.3% | 2.4% | 55.3% | 60.2% |
 | Zoo mixed 2 | BuggyOvercaller, Calling-Station, Maniac, Nit, PotOdds | +31,175 | +35,517 | 17,310 | -10,000 | +50,000 | 91/100 | 91.0% | 8/100 | 8.0% | 29.6% | 28.4% | 30.5% | 90.2% | 57.7% |
-| Zoo mixed 3 | Preflop-Only, Random, Sklansky, GTO-Purist, Hybrid-V1 | +4,456 | +2,724 | 11,258 | -10,000 | +37,250 | 59/100 | 59.0% | 12/100 | 12.0% | 27.1% | 24.1% | 4.8% | 34.7% | 64.9% |
-| Zoo mixed 4 | Level1-Exploiter, RexSolid, DecisionHoldem-Lite, DeepStack-Lite, Pluribus-Lite | +15,930 | +15,971 | 18,330 | -10,000 | +50,000 | 75/100 | 75.0% | 14/100 | 14.0% | 28.1% | 24.5% | 8.8% | 54.4% | 55.7% |
+| Zoo mixed 3 | Preflop-Only, Random, Sklansky, GTO-Purist, Hybrid-V1 | +6,797 | +4,272 | 12,761 | -10,000 | +45,050 | 65/100 | 65.0% | 11/100 | 11.0% | 26.6% | 23.6% | 5.1% | 41.7% | 65.8% |
+| Zoo mixed 4 | Level1-Exploiter, RexSolid, DecisionHoldem-Lite, DeepStack-Lite, Pluribus-Lite | +19,855 | +18,434 | 19,409 | -10,000 | +50,000 | 80/100 | 80.0% | 14/100 | 14.0% | 27.0% | 23.7% | 8.1% | 61.8% | 58.5% |
 | Zoo mixed 5 | Slumbot-Lite, Shark, Mathematician, Template, ref_bot_2 | +12,507 | +14,180 | 10,344 | -10,000 | +32,645 | 88/100 | 88.0% | 6/100 | 6.0% | 25.2% | 24.9% | 20.1% | 81.6% | 53.9% |
 
 ## Zoo Heads-Up Sweeps
 
-Each row used 100 seeds and 200 hands against one zoo bot.
+Each row used 100 seeds and 200 hands against one zoo bot. Rows marked by the serious/LLM-like problem bots below use the corrected per-match reset harness numbers.
 
 | Opponent | Mean Delta | Median Delta | Std Dev | Min Delta | Max Delta | Wins | Win % | Busts | Bust % | VPIP | PFR | Saw Flop | Reached SD | Won at SD |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| AI-Archetype-1 | +3,880 | +6,946 | 6,767 | -10,000 | +10,000 | 75/100 | 75.0% | 7/100 | 7.0% | 25.2% | 23.7% | 1.9% | 53.2% | 65.6% |
-| AI-Archetype-2 | +2,638 | +6,221 | 7,382 | -10,000 | +10,000 | 60/100 | 60.0% | 8/100 | 8.0% | 25.1% | 23.5% | 2.3% | 57.7% | 68.0% |
+| AI-Archetype-1 | +4,028 | +7,602 | 6,920 | -10,000 | +10,000 | 70/100 | 70.0% | 7/100 | 7.0% | 25.6% | 24.0% | 2.5% | 50.9% | 69.5% |
+| AI-Archetype-2 | +2,632 | +5,182 | 7,723 | -10,000 | +10,000 | 62/100 | 62.0% | 8/100 | 8.0% | 24.4% | 22.7% | 2.8% | 59.0% | 67.7% |
 | AI-Archetype-3 | +5,954 | +6,200 | 2,743 | -5,003 | +10,000 | 95/100 | 95.0% | 0/100 | 0.0% | 24.9% | 24.5% | 0.5% | 23.0% | 20.5% |
 | MIT-Winner | +5,410 | +5,375 | 2,510 | -5,050 | +10,000 | 97/100 | 97.0% | 0/100 | 0.0% | 26.1% | 25.1% | 1.1% | 54.2% | 28.3% |
 | Neuron-Poker | +5,424 | +5,020 | 3,799 | -10,000 | +10,000 | 97/100 | 97.0% | 1/100 | 1.0% | 27.0% | 25.4% | 1.9% | 58.0% | 48.2% |
 | BuggyOvercaller | +9,967 | +10,000 | 328 | +6,716 | +10,000 | 100/100 | 100.0% | 0/100 | 0.0% | 26.0% | 24.1% | 60.7% | 100.0% | 59.7% |
 | Calling-Station | +10,000 | +10,000 | 0 | +10,000 | +10,000 | 100/100 | 100.0% | 0/100 | 0.0% | 24.8% | 24.8% | 73.8% | 100.0% | 58.3% |
-| Maniac | +5,800 | +10,000 | 8,187 | -10,000 | +10,000 | 79/100 | 79.0% | 21/100 | 21.0% | 36.4% | 31.2% | 42.6% | 57.6% | 74.7% |
+| Maniac | +4,600 | +10,000 | 8,924 | -10,000 | +10,000 | 73/100 | 73.0% | 27/100 | 27.0% | 32.1% | 27.3% | 41.0% | 64.6% | 72.7% |
 | Nit | +6,580 | +6,750 | 1,172 | +800 | +10,000 | 100/100 | 100.0% | 0/100 | 0.0% | 25.4% | 25.0% | 0.4% | 33.0% | 10.5% |
 | PotOdds | +9,940 | +10,000 | 596 | +4,038 | +10,000 | 100/100 | 100.0% | 0/100 | 0.0% | 25.3% | 24.9% | 72.3% | 96.3% | 58.9% |
 | Preflop-Only | +6,702 | +6,775 | 1,109 | +1,100 | +10,000 | 100/100 | 100.0% | 0/100 | 0.0% | 25.3% | 25.0% | 0.3% | 31.7% | 9.5% |
 | Random | +7,840 | +10,000 | 4,809 | -10,000 | +10,000 | 91/100 | 91.0% | 2/100 | 2.0% | 29.4% | 25.7% | 30.0% | 28.9% | 83.0% |
 | Sklansky | +6,412 | +6,625 | 1,576 | -100 | +10,000 | 99/100 | 99.0% | 0/100 | 0.0% | 25.3% | 25.0% | 0.3% | 4.0% | 5.0% |
 | GTO-Purist | +3,468 | +3,623 | 4,580 | -10,000 | +10,000 | 82/100 | 82.0% | 1/100 | 1.0% | 26.2% | 25.1% | 1.3% | 44.7% | 37.7% |
-| Hybrid-V1 | +2,765 | +4,289 | 7,202 | -10,000 | +10,000 | 63/100 | 63.0% | 5/100 | 5.0% | 25.2% | 23.5% | 2.3% | 57.8% | 69.4% |
+| Hybrid-V1 | +2,632 | +5,182 | 7,723 | -10,000 | +10,000 | 62/100 | 62.0% | 8/100 | 8.0% | 24.4% | 22.7% | 2.8% | 59.0% | 67.7% |
 | Level1-Exploiter | +6,093 | +6,425 | 2,683 | -7,173 | +10,000 | 97/100 | 97.0% | 0/100 | 0.0% | 25.1% | 24.7% | 0.4% | 20.7% | 17.0% |
 | RexSolid | +5,476 | +5,400 | 2,200 | -4,900 | +10,000 | 98/100 | 98.0% | 0/100 | 0.0% | 26.3% | 25.4% | 1.1% | 47.3% | 22.2% |
-| DecisionHoldem-Lite | +0 | +0 | 10,050 | -10,000 | +10,000 | 50/100 | 50.0% | 50/100 | 50.0% | 35.1% | 26.2% | 21.5% | 56.8% | 60.4% |
-| DeepStack-Lite | +7,000 | +10,000 | 7,177 | -10,000 | +10,000 | 85/100 | 85.0% | 15/100 | 15.0% | 27.4% | 25.6% | 43.7% | 60.3% | 64.8% |
+| DecisionHoldem-Lite | +4,605 | +10,000 | 8,915 | -10,000 | +10,000 | 73/100 | 73.0% | 26/100 | 26.0% | 33.8% | 24.3% | 23.5% | 68.9% | 66.9% |
+| DeepStack-Lite | +8,600 | +10,000 | 5,129 | -10,000 | +10,000 | 93/100 | 93.0% | 7/100 | 7.0% | 26.2% | 24.2% | 45.5% | 69.2% | 69.0% |
 | Pluribus-Lite | +7,838 | +10,000 | 4,379 | -10,000 | +10,000 | 94/100 | 94.0% | 4/100 | 4.0% | 28.3% | 26.1% | 8.6% | 57.8% | 61.0% |
-| Slumbot-Lite | +8,259 | +10,000 | 5,591 | -10,000 | +10,000 | 91/100 | 91.0% | 8/100 | 8.0% | 30.7% | 28.1% | 30.3% | 49.7% | 65.7% |
+| Slumbot-Lite | +9,200 | +10,000 | 3,939 | -10,000 | +10,000 | 96/100 | 96.0% | 4/100 | 4.0% | 29.9% | 27.4% | 30.7% | 53.9% | 67.0% |
 
 ## Zoo Opponent Behavior Glossary
 
@@ -98,8 +100,8 @@ Each row used 100 seeds and 200 hands against one zoo bot.
 | Hybrid-V1 | AI-Archetype-2 with a human patch to stop folding premiums to 3-bets. It retains mechanical betting patterns but is harder to punish preflop than the pure LLM-style version. |
 | Level1-Exploiter | Tight value-oriented bot that assumes opponents are roughly GTO, overfolds marginal hands, and value-bets thinly. It tests river discipline and whether TheCrystalline can exploit overfolding. |
 | RexSolid | Cautious solid/exploit hybrid with Monte Carlo equity, conservative deviations, and hard risk control. It is designed to avoid self-destruction and resembles a careful competitor submission. |
-| DecisionHoldem-Lite | Safe depth-limited solving analogue that evaluates multiple opponent ranges and chooses robust actions. In diagnostics it produced a sharp heads-up coin-flip/bust profile, so it is a major variance stressor. |
-| DeepStack-Lite | Continual re-solving analogue that recomputes equity and EV at every decision against heuristic ranges. It creates frequent stack-pressure spots and exposed a meaningful heads-up bust mode. |
+| DecisionHoldem-Lite | Safe depth-limited solving analogue that evaluates multiple opponent ranges and chooses robust actions. The original 50/50 heads-up result was a harness contamination artifact; corrected diagnostics still show high variance but a profitable 73% win rate. |
+| DeepStack-Lite | Continual re-solving analogue that recomputes equity and EV at every decision against heuristic ranges. It creates stack-pressure spots, but corrected heads-up diagnostics are positive with a much lower 7% bust rate. |
 | Pluribus-Lite | Blueprint-range bot with real-time refinement and strong anti-aggression guards. It is generally solid, handles all-ins tightly, and is a good proxy for stronger public submissions. |
 | Slumbot-Lite | Action-abstraction bot using discrete bet sizes and hand-tuned solver-like policies. It creates pressure with varied sizing and exposed some high-variance heads-up outcomes. |
 
@@ -125,9 +127,10 @@ This was the initial 50-seed 6-max no-Aggressor diagnostic with a copied Shark r
 | Tight reference bots | Positive but lower edge. Five Sharks remains profitable with 96% wins and 0% busts. |
 | Template-only field | Profitable but has a small bust mode: 2 busts in 100 seeds. |
 | Aggressor fields | High variance. The bot can win large, but Aggressor-heavy fields produce unacceptable bust rates if that archetype is common. |
-| Zoo mixed fields | Positive but not yet stable. Mixed zoo tables show meaningful bust rates from 6% to 14%, especially against hybrid/serious-lite and random/aggressive mixes. |
-| Zoo heads-up fields | Strong against passive/simple bots, but fragile against DecisionHoldem-Lite, Maniac, DeepStack-Lite, Slumbot-Lite, AI-Archetype-1, and AI-Archetype-2. |
+| Zoo mixed fields | Positive but still swingy. Corrected mixed zoo 3/4 results improved to +6,797 and +19,855 mean delta, but retain 11-14% bust rates. |
+| Zoo heads-up fields | Strong against passive/simple bots and most solver-lite bots after reset correction. Maniac remains the clearest high-variance heads-up risk; DecisionHoldem-Lite is no longer a 50/50 coin flip. |
+| Rejected strategy caps | Postflop escalation caps, river stack-off caps, anti-maniac raise downgrades, and HU short-stack tightening were tested but made the targeted diagnostics worse, so they were not kept. |
 
 ## Current Recommendation
 
-TheCrystalline is commit-worthy for a likely non-Aggressor reference field, but the zoo results show that the next improvement should be variance control against sane-aggressive, shove-prone, and solver-lite opponents. The best next diagnostics are targeted hand parsing for DecisionHoldem-Lite, Maniac, DeepStack-Lite, and the mixed zoo 3/4 bust seeds, without overfitting away from the no-Aggressor reference performance.
+TheCrystalline is commit-worthy for a likely non-Aggressor reference field. The best next improvement should be based on deeper hand-cluster analysis rather than blunt commitment caps, because the obvious variance-control overlays hurt the targeted zoo diagnostics despite preserving the no-Aggressor baseline.

@@ -13,6 +13,6 @@ _PARENT = os.path.dirname(_HERE)
 if _PARENT not in sys.path:
     sys.path.insert(0, _PARENT)
 
-from bot2.decide import decide, BOT_NAME, BOT_AVATAR  # noqa: E402,F401
+from bot2.decide import decide, reset_match_state, BOT_NAME, BOT_AVATAR  # noqa: E402,F401
 
-__all__ = ["decide", "BOT_NAME", "BOT_AVATAR"]
+__all__ = ["decide", "reset_match_state", "BOT_NAME", "BOT_AVATAR"]
