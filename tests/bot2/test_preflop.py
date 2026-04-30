@@ -183,6 +183,38 @@ def test_facing_3bet_with_aa_4bets():
     print(f"  ok: AA vs 3-bet -> 4-bet")
 
 
+def test_facing_3bet_with_aks_calls_instead_of_4bet_bluffing():
+    """AKs should usually call normal 3-bets, not default to 4-bet/fold."""
+    eng = PokerEngine(
+        hand_id="t", bot_ids=["A", "B"], dealer_seat=0,
+        starting_stacks={"A": 10000, "B": 10000}, seed=42,
+    )
+    state = eng.start_hand()
+    state = eng.apply_action(0, {"action": "raise", "amount": 250})
+    state = eng.apply_action(1, {"action": "raise", "amount": 750})
+    state["your_cards"] = ["As", "Ks"]
+    ctx = _state_to_ctx(state)
+    d = preflop_action(ctx, rng=random.Random(0))
+    assert d.kind == "call", f"AKs vs normal 3-bet should call, got {d.kind}"
+    print("  ok: AKs vs normal 3-bet -> call")
+
+
+def test_facing_3bet_with_a5s_does_not_4bet_unknown():
+    """A5s blocker bluff is disabled unless the 3-bettor is reliably loose."""
+    eng = PokerEngine(
+        hand_id="t", bot_ids=["A", "B"], dealer_seat=0,
+        starting_stacks={"A": 10000, "B": 10000}, seed=42,
+    )
+    state = eng.start_hand()
+    state = eng.apply_action(0, {"action": "raise", "amount": 250})
+    state = eng.apply_action(1, {"action": "raise", "amount": 750})
+    state["your_cards"] = ["As", "5s"]
+    ctx = _state_to_ctx(state)
+    d = preflop_action(ctx, rng=random.Random(0))
+    assert d.kind == "fold", f"A5s vs unknown 3-bet should not 4-bet, got {d.kind}"
+    print("  ok: A5s vs unknown 3-bet -> fold")
+
+
 def test_facing_3bet_with_jj_calls():
     """JJ facing a 3-bet should call (in the call_3bet_range)."""
     eng = PokerEngine(
@@ -458,6 +490,8 @@ def main() -> int:
         test_facing_open_with_77_calls,
         test_facing_3bet_with_77_folds,
         test_facing_3bet_with_aa_4bets,
+        test_facing_3bet_with_aks_calls_instead_of_4bet_bluffing,
+        test_facing_3bet_with_a5s_does_not_4bet_unknown,
         test_facing_3bet_with_jj_calls,
         test_oversized_3bet_with_jj_folds,
         test_short_stack_aa_shoves,

@@ -94,3 +94,23 @@ phase when existing pressure guards permit it.
 
 **Triggers for revisit:** The bot misses too much value versus loose 4-bet
 jammers, or later diagnostics show AA-only early stack-offs are too conservative.
+
+## 2026-04-30-03 — Reduce one-pair BB stack-offs and default 4-bet bluffs
+
+**Context:** After preflop stack-off caps, the remaining no-Aggressor losses
+clustered around BB defenses that stacked off postflop with one-pair hands, and
+AKs/A5s 4-bet lines that folded to value-heavy jams.
+
+**Options considered:** Keep pressure high postflop / cap all BB-defense hands /
+only cap one-pair or overpair holdings while preserving two-pair-plus. Keep AKs
+as a default 4-bet / move AKs to calls / keep A5s blocker 4-bet by default.
+
+**Decision:** Add a BB-defense commitment cap for one-pair/overpair holdings
+facing large flop/turn aggression after calling a preflop raise. Default
+4-bets are now AA/KK only; AKs/AKo call normal 3-bets, and light 4-bets are
+only reintroduced versus reliably loose 3-bettors.
+
+**Reversibility:** Easy. Both changes are localized policy overlays.
+
+**Triggers for revisit:** Shark-only sweeps show lost value from over-folding
+BB defenses, or loose 3-bettor fields punish the tighter default 4-bet range.

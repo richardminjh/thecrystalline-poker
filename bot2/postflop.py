@@ -159,6 +159,9 @@ def postflop_action(
     else:
         decision = _checked_to_decision(ctx, eq, texture, spr_class, rand, deviations)
 
+    # ---- Apply BB-defense one-pair cap before generic caps ----
+    decision = _apply_bb_defense_commitment_cap(decision, ctx, eq)
+
     # ---- Apply multi-street commitment cap (strict defense) ----
     decision = _apply_commitment_cap(decision, ctx, eq)
 
@@ -465,6 +468,8 @@ _MARGINAL_PAIRS = {"22", "33", "44", "55", "66", "77", "88", "99"}
 
 # Equity threshold below which a hand is "weak"
 _WEAK_HAND_EQUITY = 0.50
+_RANK_ORDER = "23456789TJQKA"
+_RANK_INDEX = {r: i for i, r in enumerate(_RANK_ORDER)}
 
 
 def _hand_starting_stack(ctx: HandContext) -> int:
@@ -489,6 +494,89 @@ def _committed_fraction(ctx: HandContext) -> float:
         return 0.0
     committed = starting - ctx.my_stack
     return committed / starting
+
+
+def _commit_fraction_after_call(ctx: HandContext) -> float:
+    """Estimated committed fraction if we call the current bet."""
+    starting = _hand_starting_stack(ctx)
+    if starting <= 0:
+        return 0.0
+    stack_after_call = max(0, ctx.my_stack - max(ctx.owed, 0))
+    return (starting - stack_after_call) / starting
+
+
+def _apply_bb_defense_commitment_cap(decision: Decision, ctx: HandContext, eq: float) -> Decision:
+    """Avoid stacking off one-pair hands after defending BB versus a raise."""
+    if ctx.position != "BB":
+        return decision
+    if ctx.street not in ("flop", "turn"):
+        return decision
+    if ctx.can_check or ctx.owed <= 0:
+        return decision
+    if decision.kind not in ("call", "raise", "all_in", "shove"):
+        return decision
+    if not _bb_defended_by_calling_raise(ctx):
+        return decision
+    if not _is_one_pair_or_overpair_only(ctx):
+        return decision
+    if eq >= 0.78:
+        return decision
+
+    bet_frac = ctx.owed / max(ctx.pot, 1)
+    commit_after_call = _commit_fraction_after_call(ctx)
+    threshold = 0.38 if ctx.street == "flop" else 0.32
+    if commit_after_call >= threshold or bet_frac >= 0.45:
+        return Decision(kind="fold", intent="cap_bb_defense_one_pair")
+    return decision
+
+
+def _bb_defended_by_calling_raise(ctx: HandContext) -> bool:
+    """True when hero's first non-blind preflop action was a call after a raise."""
+    preflop = [a for a in ctx.tagged_log if a.get("street") == "preflop"]
+    saw_raise = False
+    for action in preflop:
+        act = action.get("action")
+        seat = action.get("seat")
+        if seat == ctx.my_seat and act not in ("small_blind", "big_blind"):
+            return act == "call" and saw_raise
+        if act in ("raise", "all_in"):
+            saw_raise = True
+    return False
+
+
+def _is_one_pair_or_overpair_only(ctx: HandContext) -> bool:
+    return _made_hand_class(ctx) in ("one_pair", "top_pair", "overpair")
+
+
+def _made_hand_class(ctx: HandContext) -> str:
+    """Coarse made-hand class from visible cards."""
+    cards = list(ctx.hole) + list(ctx.board)
+    ranks = [c[0] for c in cards if c]
+    if not ranks or len(ctx.hole) != 2:
+        return "unknown"
+
+    counts = {rank: ranks.count(rank) for rank in set(ranks)}
+    pairs_or_better = [rank for rank, count in counts.items() if count >= 2]
+    max_count = max(counts.values())
+    if max_count >= 3:
+        return "trips_plus"
+    if len(pairs_or_better) >= 2:
+        return "two_pair"
+    if max_count < 2:
+        return "air"
+
+    hole_ranks = [c[0] for c in ctx.hole]
+    board_ranks = [c[0] for c in ctx.board]
+    if len(hole_ranks) == 2 and hole_ranks[0] == hole_ranks[1]:
+        board_idx = [_RANK_INDEX.get(rank, -1) for rank in board_ranks]
+        pair_idx = _RANK_INDEX.get(hole_ranks[0], -1)
+        if board_idx and pair_idx > max(board_idx):
+            return "overpair"
+    if board_ranks:
+        top_board = max(board_ranks, key=lambda rank: _RANK_INDEX.get(rank, -1))
+        if top_board in hole_ranks:
+            return "top_pair"
+    return "one_pair"
 
 
 def _apply_commitment_cap(decision: Decision, ctx: HandContext, eq: float) -> Decision:

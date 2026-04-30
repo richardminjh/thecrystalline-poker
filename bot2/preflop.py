@@ -189,8 +189,10 @@ def preflop_action(
         # Try 4-betting first
         fourbet_r = four_bet_range(pos, three_bettor_pos, eff_bb)
         if is_loose_3better:
-            # Add JJ as a 4-bet bluff/value vs loose 3-bettor
+            # Add strong blockers/value-bluffs only vs reliably loose 3-bettors.
             fourbet_r = dict(fourbet_r)
+            fourbet_r.setdefault("AKs", 1.0)
+            fourbet_r.setdefault("A5s", 0.3)
             fourbet_r.setdefault("JJ", 0.5)
             fourbet_r.setdefault("AQs", 0.5)
         if _take(fourbet_r, key, rand):
@@ -201,6 +203,11 @@ def preflop_action(
         if is_tight_3better:
             # Strip everything except premium calls vs nuts-only 3-bettor
             call_r = {k: v for k, v in call_r.items() if k in ("AQs", "KQs")}
+        else:
+            call_r = dict(call_r)
+            call_r.setdefault("QQ", 1.0)
+            call_r.setdefault("AKs", 1.0)
+            call_r.setdefault("AKo", 0.7)
         if _take(call_r, key, rand):
             return Decision(kind="call", intent="value")
         return Decision(kind="fold")

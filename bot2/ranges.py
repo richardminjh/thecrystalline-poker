@@ -308,8 +308,8 @@ def call_3bet_range(my_pos: str, three_bettor_pos: str, eff_stack_bb: float = 10
 # ----------------------------------------------------------------------------
 # Very tight value, occasional bluff with blockers.
 
-_FOUR_BET_VALUE = _flat({"AA", "KK", "AKs"})
-_FOUR_BET_BLUFF = _flat({"A5s"}, weight=0.3)
+_FOUR_BET_VALUE = _flat({"AA", "KK"})
+_FOUR_BET_BLUFF = _flat({})
 
 
 def four_bet_range(my_pos: str, three_bettor_pos: str, eff_stack_bb: float = 100.0) -> Range:

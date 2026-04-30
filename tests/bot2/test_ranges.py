@@ -170,12 +170,14 @@ def test_call_3bet_excludes_77():
 
 
 def test_4bet_is_tight():
-    """4-bet ranges are very tight — basically AA/KK/AKs."""
+    """Default 4-bet ranges are value-only; light 4-bets are profile-gated."""
     r = four_bet_range("UTG", "BTN", 100)
     # Should be a small range
     assert len(r) <= 6
     assert r.get("AA", 0) > 0
     assert r.get("KK", 0) > 0
+    assert r.get("AKs", 0) == 0
+    assert r.get("A5s", 0) == 0
     print(f"  ok: 4-bet range is tight ({len(r)} hands)")
 
 

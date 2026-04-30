@@ -171,6 +171,15 @@ range contains more missed bluffs.
 
 → D5, E1, G2.
 
+### D8 — BB defense commitment cap
+Calling from the big blind versus a preflop raise creates many dominated
+one-pair postflop spots. Against passive/reference fields, large flop or turn
+raises are value-heavy enough that top pair, one pair, and overpairs should not
+stack off after a BB defend unless equity is clearly crushing. Two-pair-plus
+continues outside this cap.
+
+→ C1, D5, G2.
+
 ---
 
 ## E. Opponent modeling

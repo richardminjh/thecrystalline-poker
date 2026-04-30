@@ -27,6 +27,7 @@ from bot2.postflop import (
     _checked_to_river_decision,
     _bb_limp_probe_decision,
     _cbet_bluff_frequency,
+    _apply_bb_defense_commitment_cap,
     _river_facing_bet_decision,
     _spr_class,
 )
@@ -342,6 +343,63 @@ def test_bb_limp_probe_bets_dry_flop_with_equity():
     print("  ok: BB limp probe bets dry flop")
 
 
+def test_bb_defense_one_pair_cap_folds_to_large_flop_raise():
+    """After defending BB, do not stack off overpair to a large flop raise."""
+    ctx = _build_ctx(
+        street="flop",
+        hole=("9h", "9s"),
+        board=("4s", "7c", "3d"),
+        pot=6200,
+        owed=4100,
+        my_stack=7600,
+        can_check=False,
+        position="BB",
+        action_log=[
+            {"seat": 5, "action": "small_blind", "amount": 50},
+            {"seat": 0, "action": "big_blind", "amount": 100},
+            {"seat": 4, "action": "raise", "amount": 450},
+            {"seat": 5, "action": "fold", "amount": 0},
+            {"seat": 0, "action": "call", "amount": 350},
+            {"seat": 0, "action": "raise", "amount": 627},
+            {"seat": 4, "action": "raise", "amount": 4731},
+        ],
+    )
+    proposed = Decision(kind="raise", size_frac=0.66, intent="value")
+    capped = _apply_bb_defense_commitment_cap(proposed, ctx, eq=0.65)
+    assert capped.kind == "fold", f"BB defense overpair should cap to fold, got {capped}"
+    print("  ok: BB defense one-pair cap folds large flop raise")
+
+
+def test_bb_defense_cap_does_not_fold_two_pair():
+    """Two pair or better is allowed to continue through the BB-defense cap."""
+    ctx = _build_ctx(
+        street="turn",
+        hole=("Ks", "8s"),
+        board=("2d", "8d", "Js", "Kc"),
+        pot=9000,
+        owed=4800,
+        my_stack=5400,
+        can_check=False,
+        position="BB",
+        action_log=[
+            {"seat": 5, "action": "small_blind", "amount": 50},
+            {"seat": 0, "action": "big_blind", "amount": 100},
+            {"seat": 4, "action": "raise", "amount": 450},
+            {"seat": 5, "action": "fold", "amount": 0},
+            {"seat": 0, "action": "call", "amount": 350},
+            {"seat": 0, "action": "raise", "amount": 427},
+            {"seat": 4, "action": "raise", "amount": 4131},
+            {"seat": 0, "action": "call", "amount": 3704},
+            {"seat": 0, "action": "raise", "amount": 6909},
+            {"seat": 4, "action": "all_in", "amount": 4869},
+        ],
+    )
+    proposed = Decision(kind="call", intent="value")
+    capped = _apply_bb_defense_commitment_cap(proposed, ctx, eq=0.62)
+    assert capped.kind == "call", f"BB defense two pair should continue, got {capped}"
+    print("  ok: BB defense cap preserves two pair")
+
+
 def test_river_bluff_with_air_on_paired_board():
     """River with air, opponent showed weakness — sometimes bluff."""
     bets = 0
@@ -380,6 +438,8 @@ def main() -> int:
         test_passive_river_bet_folds_marginal_hands,
         test_multiway_river_thin_value_stays_conservative,
         test_bb_limp_probe_bets_dry_flop_with_equity,
+        test_bb_defense_one_pair_cap_folds_to_large_flop_raise,
+        test_bb_defense_cap_does_not_fold_two_pair,
         test_river_bluff_with_air_on_paired_board,
     ]
     print("[bot2 postflop tests]")
