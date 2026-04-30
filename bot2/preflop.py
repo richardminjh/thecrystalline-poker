@@ -99,10 +99,15 @@ def _current_bet_ratio(ctx: HandContext) -> float:
     return current_bet / max(ctx.my_stack + ctx.my_bet_this_street, 1)
 
 
-def preflop_action(ctx: HandContext, opp_profile=None, rng: random.Random | None = None) -> Decision:
+def preflop_action(
+    ctx: HandContext,
+    opp_profile=None,
+    profile_table=None,
+    rng: random.Random | None = None,
+) -> Decision:
     """Return a Decision for the preflop spot described by ctx.
 
-    opp_profile is currently ignored (slice 3 will wire opponent modeling in).
+    opp_profile/profile_table are optional opponent-model inputs.
     rng is for deterministic testing — pass random.Random(seed) for reproducibility.
     """
     rand = rng if rng is not None else random
@@ -199,8 +204,89 @@ def preflop_action(ctx: HandContext, opp_profile=None, rng: random.Random | None
 
     # ---- Unopened pot ----
     open_r = open_range(pos, eff_bb)
+    open_r = _apply_steal_expansion(open_r, ctx, profile_table)
     if _take(open_r, key, rand):
         return Decision(kind="open_raise", size_bb=DEFAULT_OPEN_SIZE_BB, intent="value")
     if ctx.can_check:
         return Decision(kind="check")
     return Decision(kind="fold")
+
+
+def _late_position_steal_bonus(ctx: HandContext, profile_table=None) -> float:
+    """Return steal expansion strength for late-position unopened pots."""
+    if ctx.position not in ("CO", "BTN", "SB"):
+        return 0.0
+    if ctx.eff_stack_bb < 20:
+        return 0.0
+    if profile_table is None:
+        return 0.5
+    opponents = [s for s in ctx.active_opponents if s is not None]
+    if not opponents:
+        return 0.0
+    allowed = 0
+    reliable_targets = 0
+    for seat in opponents:
+        profile = profile_table.get(seat)
+        if _opponent_allows_steal(profile):
+            allowed += 1
+        if profile is not None and (profile.vpip_reliable or profile.aggression_reliable):
+            reliable_targets += 1
+    if allowed != len(opponents):
+        return 0.0
+    return 1.0 if reliable_targets else 0.6
+
+
+def _opponent_allows_steal(profile) -> bool:
+    """True when an opponent is unlikely to punish wider late opens."""
+    if profile is None:
+        return True
+    if profile.three_bet_reliable and profile.three_bet > 0.10:
+        return False
+    if profile.aggression_reliable and profile.aggression_factor > 0.55:
+        return False
+    if profile.vpip_reliable and profile.vpip > 0.42 and profile.pfr > 0.26:
+        return False
+    if profile.vpip_reliable and profile.vpip < 0.30:
+        return True
+    if profile.aggression_reliable and profile.aggression_factor < 0.35:
+        return True
+    if profile.pfr_reliable and profile.pfr < 0.20:
+        return True
+    return not (
+        profile.vpip_reliable
+        or profile.pfr_reliable
+        or profile.three_bet_reliable
+        or profile.aggression_reliable
+    )
+
+
+def _apply_steal_expansion(open_r: Range, ctx: HandContext, profile_table=None) -> Range:
+    """Add a conservative late-position steal overlay versus passive/tight seats."""
+    bonus = _late_position_steal_bonus(ctx, profile_table)
+    if bonus <= 0:
+        return open_r
+
+    expanded = dict(open_r)
+    if ctx.position == "CO":
+        additions = {
+            "K6s": 1.0, "K5s": 1.0, "K4s": 0.8, "K3s": 0.8, "K2s": 0.8,
+            "Q8s": 1.0, "Q7s": 0.8, "J8s": 0.8, "T7s": 0.6,
+            "A9o": 0.8, "A8o": 0.6, "KTo": 0.8, "QTo": 0.6,
+        }
+    elif ctx.position == "BTN":
+        additions = {
+            "A6o": 1.0, "A5o": 1.0, "A4o": 0.8, "A3o": 0.8, "A2o": 0.8,
+            "K9o": 1.0, "Q9o": 0.8, "J9o": 0.8,
+            "Q4s": 0.8, "Q3s": 0.7, "Q2s": 0.7,
+            "J6s": 0.8, "J5s": 0.7, "T6s": 0.7, "96s": 0.6,
+        }
+    else:  # SB
+        additions = {
+            "K8o": 0.8, "K7o": 0.7, "Q8o": 0.7, "J8o": 0.6,
+            "T8o": 0.6, "98o": 0.6, "42s": 0.6, "32s": 0.6,
+        }
+
+    for key, weight in additions.items():
+        weighted = min(1.0, weight * bonus)
+        expanded[key] = max(expanded.get(key, 0.0), weighted)
+    return expanded

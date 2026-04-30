@@ -8,6 +8,7 @@ Verifies:
 """
 from __future__ import annotations
 
+import random
 import sys
 from pathlib import Path
 
@@ -19,7 +20,13 @@ import bot2.decide as decide_module
 from bot2.context import HandContext
 from bot2.opponent.stats import StatTracker, SeatCounts
 from bot2.opponent.profile import ProfileTable, OpponentProfile
-from bot2.postflop import postflop_action, _estimate_villain_range
+from bot2.postflop import (
+    postflop_action,
+    _board_texture,
+    _checked_to_decision,
+    _collect_deviations,
+    _estimate_villain_range,
+)
 
 
 def _reset_module_state():
@@ -292,6 +299,54 @@ def test_decide_handles_missing_hand_id():
     print("  ok: missing hand_id handled gracefully")
 
 
+def test_tracker_counts_drive_postflop_exploit_decision():
+    """Raw tracker counts should become deviations that alter postflop policy."""
+    tracker = StatTracker()
+    tracker.seat_counts[1] = SeatCounts(
+        faced_cbet=10,
+        folded_to_cbet=1,       # calling_station
+        postflop_actions=20,
+        postflop_aggressive=3,  # passive_postflop
+    )
+    state = {
+        "street": "flop",
+        "seat_to_act": 0,
+        "your_cards": ["Qh", "Jh"],
+        "your_stack": 9000,
+        "your_bet_this_street": 0,
+        "pot": 1200,
+        "amount_owed": 0,
+        "min_raise_to": 100,
+        "can_check": True,
+        "community_cards": ["Jc", "9c", "8d"],
+        "action_log": [
+            {"seat": 0, "action": "small_blind", "amount": 50},
+            {"seat": 1, "action": "big_blind", "amount": 100},
+            {"seat": 0, "action": "raise", "amount": 250},
+            {"seat": 1, "action": "call", "amount": 150},
+            {"seat": 1, "action": "check"},
+        ],
+        "players": [
+            {"seat": 0, "bot_id": "us", "stack": 9000, "is_folded": False, "is_all_in": False, "state": "active"},
+            {"seat": 1, "bot_id": "opp", "stack": 9000, "is_folded": False, "is_all_in": False, "state": "active"},
+        ],
+    }
+    ctx = HandContext.from_state(state)
+    ctx.primary_opponent = 1
+    deviations = _collect_deviations(ctx, opp_profile=None, stat_tracker=tracker)
+    baseline = _checked_to_decision(
+        ctx, eq=0.53, texture=_board_texture(ctx.board),
+        spr_class="medium", rand=random.Random(0), deviations=[],
+    )
+    exploited = _checked_to_decision(
+        ctx, eq=0.53, texture=_board_texture(ctx.board),
+        spr_class="medium", rand=random.Random(0), deviations=deviations,
+    )
+    assert baseline.kind == "check"
+    assert exploited.kind == "bet" and exploited.intent == "thin_value"
+    print("  ok: raw tracker counts feed postflop exploit decision")
+
+
 def main() -> int:
     tests = [
         test_tracker_persists_across_decide_calls,
@@ -300,6 +355,7 @@ def main() -> int:
         test_unreliable_profile_uses_default,
         test_decide_does_not_crash_with_tracker,
         test_decide_handles_missing_hand_id,
+        test_tracker_counts_drive_postflop_exploit_decision,
     ]
     print("[bot2 opponent integration tests]")
     failed = 0

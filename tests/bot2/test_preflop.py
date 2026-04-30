@@ -13,6 +13,7 @@ from engine.game import PokerEngine, STARTING_STACK
 from bot2.context import HandContext
 from bot2.preflop import preflop_action
 from bot2.decision import Decision
+from bot2.opponent.profile import OpponentProfile, ProfileTable
 
 
 def _state_to_ctx(state: dict) -> HandContext:
@@ -34,6 +35,39 @@ def _force_hole(eng, seat: int, hole: list[str]):
     around hand strength."""
     import eval7
     eng.players[seat].hole_cards = [eval7.Card(c) for c in hole]
+
+
+def _profile(
+    seat: int,
+    *,
+    vpip=0.20,
+    pfr=0.12,
+    three_bet=0.03,
+    aggression=0.20,
+    reliable=True,
+) -> OpponentProfile:
+    return OpponentProfile(
+        seat=seat, hands_dealt=60,
+        vpip=vpip, pfr=pfr, three_bet=three_bet,
+        fold_to_three_bet=0.55, cbet=0.55, fold_to_cbet=0.50,
+        aggression_factor=aggression,
+        vpip_reliable=reliable, pfr_reliable=reliable,
+        three_bet_reliable=reliable, fold_to_three_bet_reliable=False,
+        cbet_reliable=False, fold_to_cbet_reliable=False,
+        aggression_reliable=reliable,
+    )
+
+
+def _sixmax_co_state(hole: list[str], stack: int = 10000) -> dict:
+    eng = PokerEngine(
+        hand_id="t", bot_ids=[f"P{i}" for i in range(6)], dealer_seat=2,
+        starting_stacks={f"P{i}": stack for i in range(6)}, seed=42,
+    )
+    state = eng.start_hand()
+    state = eng.apply_action(5, {"action": "fold"})  # UTG
+    state = eng.apply_action(0, {"action": "fold"})  # MP
+    state["your_cards"] = hole
+    return state
 
 
 def test_aa_unopened_btn_opens():
@@ -307,6 +341,40 @@ def test_6max_utg_with_72o_folds():
     print(f"  ok: UTG 72o -> fold")
 
 
+def test_co_steal_expands_vs_tight_passive_players():
+    """K6s is outside baseline CO opens but should steal vs tight/passive field."""
+    state = _sixmax_co_state(["Ks", "6s"])
+    ctx = HandContext.from_state(state)
+    assert ctx.position == "CO"
+    profiles = {seat: _profile(seat) for seat in ctx.active_opponents}
+    d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(0))
+    assert d.kind == "open_raise", f"CO K6s should steal vs passive players, got {d.kind}"
+    print("  ok: CO steal expands vs tight/passive players")
+
+
+def test_no_steal_expansion_vs_aggressive_profiles():
+    """Aggressive remaining players should block the steal overlay."""
+    state = _sixmax_co_state(["Ks", "6s"])
+    ctx = HandContext.from_state(state)
+    profiles = {
+        seat: _profile(seat, vpip=0.48, pfr=0.34, three_bet=0.14, aggression=0.65)
+        for seat in ctx.active_opponents
+    }
+    d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(0))
+    assert d.kind == "fold", f"CO K6s should not steal into aggressive players, got {d.kind}"
+    print("  ok: aggressive profiles block steal expansion")
+
+
+def test_no_steal_expansion_short_stack():
+    """The steal overlay should not widen opens below 20bb."""
+    state = _sixmax_co_state(["Ks", "6s"], stack=1900)
+    ctx = HandContext.from_state(state)
+    profiles = {seat: _profile(seat) for seat in ctx.active_opponents}
+    d = preflop_action(ctx, profile_table=ProfileTable(profiles), rng=random.Random(0))
+    assert d.kind == "fold", f"short-stack CO K6s should not use steal expansion, got {d.kind}"
+    print("  ok: short stack blocks steal expansion")
+
+
 def main() -> int:
     tests = [
         test_aa_unopened_btn_opens,
@@ -326,6 +394,9 @@ def main() -> int:
         test_frequency_mixing_eventually_takes_both_branches,
         test_6max_utg_with_aa_opens,
         test_6max_utg_with_72o_folds,
+        test_co_steal_expands_vs_tight_passive_players,
+        test_no_steal_expansion_vs_aggressive_profiles,
+        test_no_steal_expansion_short_stack,
     ]
     print("[bot2 preflop tests]")
     failed = 0

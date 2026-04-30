@@ -51,10 +51,12 @@ def decide(game_state: dict) -> dict:
 
         # Dispatch by street
         if ctx.street == "preflop":
-            decision = preflop_action(ctx, opp_profile=opp_profile)
+            decision = preflop_action(ctx, opp_profile=opp_profile,
+                                      profile_table=profile_table)
         else:
             decision = postflop_action(ctx, opp_profile=opp_profile,
-                                       profile_table=profile_table)
+                                       profile_table=profile_table,
+                                       stat_tracker=_TRACKER)
 
         return _decision_to_action(decision, ctx)
 

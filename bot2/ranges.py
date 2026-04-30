@@ -154,7 +154,7 @@ def open_range(position: str, eff_stack_bb: float = 100.0) -> Range:
     """Hands we open-raise from this position at this stack depth."""
     depth = stack_depth_class(eff_stack_bb)
 
-    if depth in ("critical", "short"):
+    if depth == "critical" or eff_stack_bb <= 15:
         # Short stacks: collapse to push-fold, this fn returns the shoving range
         return shoving_range(eff_stack_bb, position)
 

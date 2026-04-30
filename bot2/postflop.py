@@ -128,6 +128,7 @@ def postflop_action(
     ctx: HandContext,
     opp_profile=None,
     profile_table=None,
+    stat_tracker=None,
     rng: random.Random | None = None,
 ) -> Decision:
     """Return a Decision for the postflop spot described by ctx.
@@ -150,12 +151,13 @@ def postflop_action(
 
     texture = _board_texture(ctx.board)
     spr_class = _spr_class(ctx.spr)
+    deviations = _collect_deviations(ctx, opp_profile, stat_tracker)
 
     # ---- Baseline decision ----
     if not ctx.can_check:
-        decision = _facing_bet_decision(ctx, eq, texture, spr_class, rand)
+        decision = _facing_bet_decision(ctx, eq, texture, spr_class, rand, deviations)
     else:
-        decision = _checked_to_decision(ctx, eq, texture, spr_class, rand)
+        decision = _checked_to_decision(ctx, eq, texture, spr_class, rand, deviations)
 
     # ---- Apply multi-street commitment cap (strict defense) ----
     decision = _apply_commitment_cap(decision, ctx, eq)
@@ -164,13 +166,16 @@ def postflop_action(
 
 
 def _facing_bet_decision(ctx: HandContext, eq: float, texture: dict,
-                         spr_class: str, rand: random.Random) -> Decision:
+                         spr_class: str, rand: random.Random,
+                         deviations: list | None = None) -> Decision:
     """We have to act facing a bet. Compute pot odds vs equity."""
     pot = ctx.pot
     owed = ctx.owed
 
     if owed <= 0:
         return Decision(kind="check")
+    if ctx.street == "river":
+        return _river_facing_bet_decision(ctx, eq, deviations or [])
 
     pot_odds = owed / (pot + owed)
     realisation = REALISATION_OOP if ctx.position in ("SB", "BB", "UTG") else REALISATION_DEFAULT
@@ -207,8 +212,12 @@ def _facing_bet_decision(ctx: HandContext, eq: float, texture: dict,
 
 
 def _checked_to_decision(ctx: HandContext, eq: float, texture: dict,
-                         spr_class: str, rand: random.Random) -> Decision:
+                         spr_class: str, rand: random.Random,
+                         deviations: list | None = None) -> Decision:
     """Action is on us with the option to check. Decide bet vs check."""
+    deviations = deviations or []
+    if ctx.street == "river":
+        return _checked_to_river_decision(ctx, eq, texture, deviations, rand)
 
     # ---- Very strong: bet large for value ----
     if eq >= 0.80:
@@ -221,7 +230,10 @@ def _checked_to_decision(ctx: HandContext, eq: float, texture: dict,
         return Decision(kind="bet", size_frac=size, intent="value")
 
     # ---- Marginal-strong: thin value or check ----
-    if eq >= 0.55:
+    thin_threshold = _thin_value_threshold(ctx, deviations)
+    if eq >= thin_threshold:
+        if _uses_exploit_thin_value(deviations) and len(ctx.active_opponents) < 2:
+            return Decision(kind="bet", size_frac=SIZE_VALUE_SMALL, intent="thin_value")
         # On dry boards, thin value bet
         if texture.get("dry"):
             return Decision(kind="bet", size_frac=SIZE_VALUE_SMALL, intent="thin_value")
@@ -234,16 +246,163 @@ def _checked_to_decision(ctx: HandContext, eq: float, texture: dict,
 
     # ---- C-bet bluff path: as preflop aggressor on dry boards ----
     if ctx.is_aggressor:
-        bluff_freq = BLUFF_FREQ_DRY_CBET if texture.get("dry") else BLUFF_FREQ_WET_CBET
-        # Less likely to bluff with absolute trash
-        if eq < 0.20:
-            bluff_freq *= 0.5
+        bluff_freq = _cbet_bluff_frequency(ctx, texture, deviations, eq)
         if rand.random() < bluff_freq:
             size = SIZE_BLUFF_DRY if texture.get("dry") else SIZE_BLUFF_WET
             return Decision(kind="bet", size_frac=size, intent="bluff")
 
     # ---- Default: check ----
     return Decision(kind="check")
+
+
+def _collect_deviations(ctx: HandContext, opp_profile=None, stat_tracker=None) -> list:
+    """Collect pattern-driven deviations for the primary opponent."""
+    if ctx.primary_opponent is None:
+        return []
+
+    from .opponent.exploit import deviations_for_opponent
+    from .opponent.patterns import detect_patterns
+
+    deviations = []
+    if stat_tracker is not None:
+        counts = getattr(stat_tracker, "seat_counts", {}).get(ctx.primary_opponent)
+        if counts is not None:
+            deviations.extend(deviations_for_opponent(detect_patterns(counts)))
+    if opp_profile is not None:
+        deviations.extend(_deviations_from_profile(opp_profile))
+    if not deviations:
+        return []
+
+    best_by_kind = {}
+    for dev in deviations:
+        existing = best_by_kind.get(dev.kind)
+        if existing is None or dev.confidence > existing.confidence:
+            best_by_kind[dev.kind] = dev
+    return list(best_by_kind.values())
+
+
+def _has_dev(deviations: list, kind: str) -> bool:
+    return any(getattr(d, "kind", None) == kind for d in deviations)
+
+
+def _thin_value_threshold(ctx: HandContext, deviations: list) -> float:
+    """Equity needed to value bet when checked to."""
+    if len(ctx.active_opponents) >= 2:
+        return 0.64
+    if _uses_exploit_thin_value(deviations):
+        return 0.52
+    return 0.55
+
+
+def _uses_exploit_thin_value(deviations: list) -> bool:
+    from .opponent.exploit import (
+        DEV_FOLD_TO_PASSIVE_AGGRESSION,
+        DEV_VALUE_BET_THINNER,
+    )
+
+    return (
+        _has_dev(deviations, DEV_VALUE_BET_THINNER)
+        or _has_dev(deviations, DEV_FOLD_TO_PASSIVE_AGGRESSION)
+    )
+
+
+def _cbet_bluff_frequency(ctx: HandContext, texture: dict, deviations: list, eq: float) -> float:
+    """Exploit folds/passive checkers with more c-bets, still capped by equity."""
+    from .opponent.exploit import (
+        DEV_BLUFF_MORE_CBETS,
+        DEV_FOLD_TO_PASSIVE_AGGRESSION,
+        DEV_VALUE_BET_THINNER,
+    )
+
+    if _has_dev(deviations, DEV_VALUE_BET_THINNER):
+        return 0.0
+
+    freq = BLUFF_FREQ_DRY_CBET if texture.get("dry") else BLUFF_FREQ_WET_CBET
+    if _has_dev(deviations, DEV_BLUFF_MORE_CBETS):
+        freq += 0.20 if texture.get("dry") else 0.12
+    if _has_dev(deviations, DEV_FOLD_TO_PASSIVE_AGGRESSION):
+        freq += 0.10
+    if len(ctx.active_opponents) >= 2:
+        freq *= 0.60
+    if eq < 0.20:
+        freq *= 0.5
+    return min(freq, 0.75)
+
+
+def _checked_to_river_decision(
+    ctx: HandContext,
+    eq: float,
+    texture: dict,
+    deviations: list,
+    rand: random.Random,
+) -> Decision:
+    """River checked-to policy: value tighter multiway, thinner HU vs passives."""
+    from .opponent.exploit import (
+        DEV_BLUFF_MORE_CBETS,
+        DEV_FOLD_TO_PASSIVE_AGGRESSION,
+        DEV_VALUE_BET_THINNER,
+    )
+
+    multiway = len(ctx.active_opponents) >= 2
+    if multiway:
+        if eq >= 0.80:
+            return Decision(kind="bet", size_frac=SIZE_VALUE_STANDARD, intent="value")
+        if eq >= 0.72:
+            return Decision(kind="bet", size_frac=SIZE_VALUE_SMALL, intent="thin_value")
+        return Decision(kind="check")
+
+    exploit_value = (
+        _has_dev(deviations, DEV_VALUE_BET_THINNER)
+        or _has_dev(deviations, DEV_FOLD_TO_PASSIVE_AGGRESSION)
+    )
+    if eq >= 0.80:
+        return Decision(kind="bet", size_frac=SIZE_VALUE_LARGE, intent="value")
+    if eq >= 0.65:
+        return Decision(kind="bet", size_frac=SIZE_VALUE_STANDARD, intent="value")
+    if exploit_value and eq >= 0.52:
+        return Decision(kind="bet", size_frac=SIZE_VALUE_SMALL, intent="thin_value")
+    if (
+        ctx.is_aggressor
+        and _has_dev(deviations, DEV_BLUFF_MORE_CBETS)
+        and eq < 0.35
+        and rand.random() < (0.28 if texture.get("dry") or texture.get("paired") else 0.16)
+    ):
+        return Decision(kind="bet", size_frac=SIZE_BLUFF_DRY, intent="bluff")
+    return Decision(kind="check")
+
+
+def _river_facing_bet_decision(ctx: HandContext, eq: float, deviations: list) -> Decision:
+    """River defense: value raise strong hands, call less often versus large bets."""
+    from .opponent.exploit import (
+        DEV_FOLD_MARGINAL_TO_BARRELS,
+        DEV_FOLD_TO_PASSIVE_AGGRESSION,
+    )
+
+    owed = ctx.owed
+    pot = ctx.pot
+    if owed <= 0:
+        return Decision(kind="check")
+
+    pot_odds = owed / max(pot + owed, 1)
+    bet_frac = owed / max(pot, 1)
+    passive_aggression = _has_dev(deviations, DEV_FOLD_TO_PASSIVE_AGGRESSION)
+    barreler = _has_dev(deviations, DEV_FOLD_MARGINAL_TO_BARRELS)
+    buffer = 0.10 if passive_aggression else 0.05
+    if barreler:
+        buffer = max(0.02, buffer - 0.03)
+
+    if eq >= 0.82 and not passive_aggression:
+        return Decision(kind="raise", size_frac=SIZE_VALUE_SMALL, intent="value")
+    if eq >= 0.70:
+        return Decision(kind="call", intent="value")
+    if bet_frac >= 0.65 and eq < 0.58:
+        return Decision(kind="fold")
+    if passive_aggression and (eq < 0.62 or _hand_is_marginal_pair(ctx)):
+        if not _has_set(ctx):
+            return Decision(kind="fold", intent="dev_fold_to_passive_river")
+    if eq >= pot_odds + buffer:
+        return Decision(kind="call", intent="thin_value")
+    return Decision(kind="fold")
 
 # ----------------------------------------------------------------------------
 # Multi-street commitment cap (strict defense)

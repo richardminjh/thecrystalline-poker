@@ -54,3 +54,24 @@ has one active bot, so configurability would add little value.
 
 **Triggers for revisit:** Multiple active bot packages are intentionally
 supported again.
+
+## 2026-04-30-01 — Prefer no-Aggressor exploit overlays
+
+**Context:** A 50-seed no-Aggressor 6-max diagnostic with a copied Shark seat
+showed RexFold-v2 was stable and profitable, but likely left value on the
+table against passive/tight reference bots.
+
+**Options considered:** Retune the whole strategy / keep tuning for Aggressor /
+add narrow exploit overlays for passive folders and calling stations.
+
+**Decision:** Add low-variance exploit overlays only: wider late-position
+steals versus tight/passive remaining players, more c-bets versus opponents
+that fold to aggression, thinner small value bets versus calling stations and
+passive checkers, and tighter river calls versus passive river aggression.
+
+**Reversibility:** Easy. The overlays sit on top of the existing range/equity
+policy and can be disabled or narrowed without changing the engine interface.
+
+**Triggers for revisit:** No-Aggressor sweeps lose the 0% bust profile, worst
+seed degrades materially, or a real contest field proves aggressive enough that
+the steal/value overlays are counter-exploited.

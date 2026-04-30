@@ -20,8 +20,22 @@ sys.path.insert(0, str(ROOT / "fullhouse-engine"))
 
 from engine.game import PokerEngine, STARTING_STACK
 from bot2.context import HandContext
-from bot2.postflop import postflop_action, _board_texture, _spr_class
+from bot2.postflop import (
+    postflop_action,
+    _board_texture,
+    _checked_to_decision,
+    _checked_to_river_decision,
+    _cbet_bluff_frequency,
+    _river_facing_bet_decision,
+    _spr_class,
+)
 from bot2.decision import Decision
+from bot2.opponent.exploit import (
+    Deviation,
+    DEV_BLUFF_MORE_CBETS,
+    DEV_FOLD_TO_PASSIVE_AGGRESSION,
+    DEV_VALUE_BET_THINNER,
+)
 
 
 def _build_ctx(
@@ -241,6 +255,68 @@ def test_low_spr_strong_hand_commits():
     print(f"  ok: AA low SPR vs bet -> {d.kind}")
 
 
+def test_station_profile_enables_hu_thin_value_when_checked_to():
+    """Calling stations get small HU value bets at thinner equity."""
+    ctx = _build_ctx(
+        hole=("Qh", "Jh"), board=("Jc", "9c", "8d"),
+        is_aggressor=False,
+    )
+    station_dev = [Deviation(DEV_VALUE_BET_THINNER, 0.8, "calling_station")]
+    d = _checked_to_decision(
+        ctx, eq=0.53, texture=_board_texture(ctx.board),
+        spr_class="medium", rand=random.Random(0), deviations=station_dev,
+    )
+    assert d.kind == "bet" and d.intent == "thin_value", f"station thin value should bet, got {d}"
+    print("  ok: calling station checked-to spot -> thin value bet")
+
+
+def test_folds_to_aggression_raises_dry_cbet_frequency():
+    """Foldy opponents should face more dry-board c-bets."""
+    ctx = _build_ctx(
+        hole=("Js", "8d"), board=("Kh", "5c", "2d"),
+        is_aggressor=True,
+    )
+    texture = _board_texture(ctx.board)
+    base = _cbet_bluff_frequency(ctx, texture, [], eq=0.30)
+    dev = [Deviation(DEV_BLUFF_MORE_CBETS, 0.9, "folds_to_aggression")]
+    boosted = _cbet_bluff_frequency(ctx, texture, dev, eq=0.30)
+    assert boosted > base, f"boosted cbet freq {boosted} should exceed base {base}"
+    print(f"  ok: foldy villain cbet frequency {base:.2f} -> {boosted:.2f}")
+
+
+def test_passive_river_bet_folds_marginal_hands():
+    """Passive players betting river should force folds from marginal holdings."""
+    ctx = _build_ctx(
+        street="river",
+        hole=("9s", "9d"),
+        board=("Kc", "8d", "4h", "2c", "Qd"),
+        pot=3000, owed=1200, can_check=False,
+    )
+    dev = [Deviation(DEV_FOLD_TO_PASSIVE_AGGRESSION, 0.9, "passive_postflop")]
+    d = _river_facing_bet_decision(ctx, eq=0.60, deviations=dev)
+    assert d.kind == "fold", f"passive river bet with marginal hand should fold, got {d}"
+    print("  ok: passive river aggression -> marginal fold")
+
+
+def test_multiway_river_thin_value_stays_conservative():
+    """Do not fire thin river value into multiple active opponents."""
+    ctx = _build_ctx(
+        street="river",
+        hole=("As", "Jd"),
+        board=("Ah", "9c", "8d", "4s", "2h"),
+        n_players=3,
+        is_aggressor=True,
+    )
+    ctx.active_opponents = [1, 2]
+    dev = [Deviation(DEV_VALUE_BET_THINNER, 0.9, "calling_station")]
+    d = _checked_to_river_decision(
+        ctx, eq=0.65, texture=_board_texture(ctx.board),
+        deviations=dev, rand=random.Random(0),
+    )
+    assert d.kind == "check", f"multiway river thin value should check, got {d}"
+    print("  ok: multiway river thin value remains checked")
+
+
 def test_river_bluff_with_air_on_paired_board():
     """River with air, opponent showed weakness — sometimes bluff."""
     bets = 0
@@ -274,6 +350,10 @@ def main() -> int:
         test_board_texture_paired,
         test_spr_class_low,
         test_low_spr_strong_hand_commits,
+        test_station_profile_enables_hu_thin_value_when_checked_to,
+        test_folds_to_aggression_raises_dry_cbet_frequency,
+        test_passive_river_bet_folds_marginal_hands,
+        test_multiway_river_thin_value_stays_conservative,
         test_river_bluff_with_air_on_paired_board,
     ]
     print("[bot2 postflop tests]")

@@ -145,6 +145,23 @@ Call (or fold) facing aggression with a marginal hand based on opponent profile.
 
 → E1, opponent-bot-distribution.md §4.
 
+### D6 — Thin value versus passive callers
+Against opponents that call too often and rarely raise, smaller value bets can
+profit with hands that would normally check back. The safe version is heads-up
+only: top pair, overpair, good second pair, or equity-model advantage can bet
+small; multiway river spots stay conservative because one caller is much more
+likely to have us beat.
+
+→ E1, E2, G2.
+
+### D7 — Passive river aggression
+A passive opponent's river bet is more value-heavy than a balanced player's
+river bet. Marginal one-pair hands should fold more often, especially versus
+large sizing. This is different from an Aggressor-style barreler, whose river
+range contains more missed bluffs.
+
+→ D5, E1, G2.
+
 ---
 
 ## E. Opponent modeling
