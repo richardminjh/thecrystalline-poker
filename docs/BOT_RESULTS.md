@@ -79,6 +79,17 @@ Each row used 100 seeds and 200 hands against one zoo bot. Rows marked by the se
 | Pluribus-Lite | +7,838 | +10,000 | 4,379 | -10,000 | +10,000 | 94/100 | 94.0% | 4/100 | 4.0% | 28.3% | 26.1% | 8.6% | 57.8% | 61.0% |
 | Slumbot-Lite | +9,200 | +10,000 | 3,939 | -10,000 | +10,000 | 96/100 | 96.0% | 4/100 | 4.0% | 29.9% | 27.4% | 30.7% | 53.9% | 67.0% |
 
+## External Public Bot Pool
+
+Each row used 100 seeds and 200 hands. These opponents live under `harness/external_bots/` and are original Fullhouse adapters inspired by permissively licensed public sources; provenance and reference-only exclusions are documented in `harness/external_bots/manifest.json` and `docs/kb/external-public-opponents.md`.
+
+| Field | Opponents | Mean Delta | Median Delta | Std Dev | Min Delta | Max Delta | Wins | Win % | Busts | Bust % | VPIP | PFR | Saw Flop | Reached SD | Won at SD |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| External HU G5-Champion-Style | G5-Champion-Style | +5,549 | +5,266 | 3,341 | -10,000 | +10,000 | 95/100 | 95.0% | 1/100 | 1.0% | 25.9% | 24.7% | 1.7% | 60.4% | 43.6% |
+| External HU Slumbot-CFR-Style | Slumbot-CFR-Style | +7,425 | +7,541 | 2,246 | -2,687 | +10,000 | 99/100 | 99.0% | 0/100 | 0.0% | 24.3% | 23.9% | 7.1% | 42.6% | 48.0% |
+| External HU GTOWizard-MIT-Style | GTOWizard-MIT-Style | +5,300 | +5,109 | 3,571 | -10,000 | +10,000 | 96/100 | 96.0% | 1/100 | 1.0% | 26.5% | 25.2% | 1.8% | 72.3% | 48.9% |
+| External champion pool | Shark, G5-Champion-Style, Slumbot-CFR-Style, GTOWizard-MIT-Style, Pluribus-Lite | +9,542 | +7,508 | 10,558 | -10,000 | +42,600 | 86/100 | 86.0% | 3/100 | 3.0% | 23.5% | 19.9% | 5.3% | 63.6% | 45.0% |
+
 ## Zoo Opponent Behavior Glossary
 
 | Bot | Behavior summary |
