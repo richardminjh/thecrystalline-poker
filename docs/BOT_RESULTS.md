@@ -92,7 +92,9 @@ Each row used 100 seeds and 200 hands. These opponents live under `harness/exter
 
 ## High-Fidelity Opponent Track
 
-Each row used 100 seeds and 200 hands. These opponents live under `harness/high_fidelity_bots/` and carry explicit fidelity labels. `partial-port` means key strategy ideas were ported but the original source/runtime is not running; `solver-blueprint` means an embedded abstract strategy table, not full no-limit GTO.
+Unless marked as a smoke row, each row used 100 seeds and 200 hands. These opponents live under `harness/high_fidelity_bots/` and carry explicit fidelity labels. `partial-port` means key strategy ideas were ported but the original source/runtime is not running; `solver-blueprint` means an embedded abstract strategy table, not full no-limit GTO.
+
+Source-faithful G5 is now available as a local-only training opponent under `harness/high_fidelity_bots/source_faithful/g5/`. It has passed protocol and tournament-runner smoke matches, but it has not yet been run through the full 100-seed x 200-hand table below.
 
 | Field | Opponents | Fidelity | Mean Delta | Median Delta | Std Dev | Min Delta | Max Delta | Wins | Win % | Busts | Bust % | VPIP | PFR | Saw Flop | Reached SD | Won at SD |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
