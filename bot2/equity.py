@@ -4,8 +4,8 @@ Two main functions:
 - equity_vs_random: classic Monte Carlo vs uniform-random opponent hands
 - equity_vs_range: Monte Carlo vs a weighted distribution of hands
 
-The second is the core fix vs the old bot. The old bot computed equity vs
-random everywhere, even on the river facing a 3-barrel — where opponent's
+The second is the core range-aware fix. A naive baseline computes equity vs
+random everywhere, even on the river facing a 3-barrel - where opponent's
 range is narrow and crushes us. equity_vs_range gives the right answer.
 """
 from __future__ import annotations

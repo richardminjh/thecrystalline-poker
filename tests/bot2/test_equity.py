@@ -76,8 +76,8 @@ def test_aa_vs_kk_preflop():
 def test_77_vs_aa_kk_on_k89():
     """The trace example: 77 on K89 board vs AA/KK range. Should be ~5-15%.
     
-    77 is a clear fold here. The OLD bot calculated this as ~58% (vs random)
-    and called. The NEW bot using equity_vs_range will see this as a fold."""
+    77 is a clear fold here. A vs-random baseline estimates this as ~58%
+    and calls. The range-aware path sees this as a fold."""
     villain: Range = {"AA": 0.5, "KK": 0.5}
     eq = equity_vs_range(["7h", "7c"], ["Ks", "8c", "9c"], villain, iters=2000)
     assert eq < 0.20, f"77 on K89 vs AA/KK should be <0.20 (set vs over-pair), got {eq:.3f}"
@@ -129,7 +129,7 @@ def test_equity_vs_zero_weight_range():
 def test_equity_with_dead_card_conflict_in_range():
     """If our hole cards block ALL combos in villain's range, we fall back."""
     # We have As and Ah. Villain range is only "AA" — but we have 2 of 4 aces,
-    # so villain can have AsAh (impossible — we hold both), AsAc, AsAd, AhAc,
+    # so villain can have AsAh (impossible — both are ours), AsAc, AsAd, AhAc,
     # AhAd, AcAd. Only AcAd is reachable. Should still work.
     eq = equity_vs_range(["As", "Ah"], [], {"AA": 1.0}, iters=500)
     # We block 5 of 6 AA combos. Only AcAd remains. Tied 50/50 every time.

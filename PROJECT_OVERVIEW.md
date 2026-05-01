@@ -1,16 +1,15 @@
-# Project Overview
+# TheCrystalline Project Overview
 
 ## Goal
 
-Build and harden `bot2`, a 6-max No-Limit Texas Hold'em bot for the Fullhouse
-Hackathon 2026. The bot must maximize chip EV across 200-hand matches while
-respecting the engine sandbox constraints.
+Build and harden TheCrystalline, a 6-max No-Limit Texas Hold'em bot for the
+Fullhouse Hackathon 2026. The active package is `bot2`, and the submission
+artifact is generated as a single-file `submission/bot.py`.
 
 ## Active Direction
 
-`bot2` is a deliberate rewrite of the earlier hackathon prototype. The old
-`bot/` implementation, archived champion, Ralph loop, and generated progress
-logs are no longer part of the project. New work should land in one of:
+New bot work should stay focused on the active implementation and its direct
+testing/packaging surface:
 
 - `bot2/`
 - `tests/bot2/`
@@ -52,21 +51,17 @@ no runtime file I/O. Allowed third-party libraries are `eval7`, `numpy`,
    cap.
 5. `bot2/opponent/` tracks raw stats, Bayesian profiles, and detected patterns.
 
-The pattern/deviation modules exist, but postflop exploit wiring is still a
-known open implementation item.
+The policy is intentionally conservative: make strong default decisions, apply
+bounded opponent adjustments, and preserve sandbox safety before adding new
+complexity.
 
-## Build Phases
+## Current Validation Focus
 
-1. **Foundation complete:** context builder, street tagging, ranges, equity,
-   preflop/postflop policies, safety fallback.
-2. **Bot2 hardening:** compliance checks target bot2, one-file submission build
-   exists, and sandbox smoke matches pass.
-3. **Exploit integration:** wire detected patterns into preflop/postflop policy
-   with conservative sample gates.
-4. **Tournament validation:** run multi-seed 6-max sweeps and bust audits against
-   reference and adversary bots.
-5. **Submission:** generate `submission/bot.py`, smoke-test it in the engine,
-   profile latency and memory, then submit the generated file.
+- Run the bot2 test suite and sandbox compliance before any submission claim.
+- Build and smoke-test `submission/bot.py` as the actual artifact.
+- Use `docs/BOT_RESULTS.md` as the benchmark source of truth.
+- Use high-fidelity opponents only for local evaluation; never import them into
+  the submitted bot.
 
 ## Success Criteria
 

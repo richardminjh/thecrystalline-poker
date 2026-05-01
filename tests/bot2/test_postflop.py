@@ -121,8 +121,8 @@ def test_set_on_dry_flop_bets_large():
 def test_77_on_k89_facing_bet_folds():
     """THE TRACE EXAMPLE: 77 on K-8-9 facing a big bet from a 3-better should fold.
 
-    Old bot called this with 0.58 vs-random equity. New bot computes ~0.14
-    vs the 3-better's tight range and folds.
+    A vs-random baseline calls this with about 0.58 equity. The range-aware
+    path computes about 0.14 vs the 3-better's tight range and folds.
     """
     ctx = _build_ctx(
         hole=("7h", "7c"), board=("Ks", "8c", "9c"),

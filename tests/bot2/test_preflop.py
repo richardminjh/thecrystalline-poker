@@ -152,7 +152,7 @@ def test_facing_open_with_77_calls():
 
 
 def test_facing_3bet_with_77_folds():
-    """THE TRACE EXAMPLE: 77 facing a 3-bet should FOLD (not call as old bot did)."""
+    """THE TRACE EXAMPLE: 77 facing a 3-bet should fold."""
     eng = PokerEngine(
         hand_id="t", bot_ids=["A", "B"], dealer_seat=0,
         starting_stacks={"A": 10000, "B": 10000}, seed=42,

@@ -1,4 +1,4 @@
-"""Tests for bot2/util/street.py — port of the helpers from old bot."""
+"""Tests for bot2/util/street.py."""
 from __future__ import annotations
 
 import sys

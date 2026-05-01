@@ -4,8 +4,7 @@ Operating instructions for Codex sessions in this repo.
 
 ## Scope
 
-The active bot is `bot2`. The old `bot/` prototype and Ralph-loop artifacts are
-retired. New bot work should touch only:
+The active bot is `bot2`. New bot work should touch only:
 
 - `bot2/`
 - `tests/bot2/`

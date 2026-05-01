@@ -4,15 +4,15 @@ Append non-trivial architecture, strategy, and repo-shape decisions here.
 
 ## 2026-04-28-01 — Make bot2 the only active bot
 
-**Context:** The repo contained the original `bot/` prototype, an archived
-champion, Ralph-loop mutation code, old progress logs, and a newer `bot2`
-rewrite. The mixed state made tests and docs point at different bots.
+**Context:** The repo contained inactive bot experiments, generated progress
+logs, and the newer `bot2` implementation. The mixed state made tests and docs
+point at different targets.
 
 **Options considered:** Keep both bots and document the split / move v1 to an
 archive directory / remove v1 artifacts from the active tree.
 
-**Decision:** Remove the tracked v1 bot, archived champion, Ralph-loop files,
-old generated research/progress artifacts, and stale summary docs. Keep
+**Decision:** Remove inactive bot experiments, generated research/progress
+artifacts, and stale summary docs. Keep
 `bot2`, bot2 tests, adversary bots, and harnesses that directly test bot2.
 
 **Reversibility:** Medium. The deleted files remain recoverable from git
