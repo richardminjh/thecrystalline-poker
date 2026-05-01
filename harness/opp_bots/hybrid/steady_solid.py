@@ -1,14 +1,12 @@
-"""RexSolid — a 'solid + cautious exploiter' designed to the spec in
-docs/kb/opponent-bot-distribution.md (the user-quoted philosophy):
+"""SteadySolid — a solid, cautious exploiter designed around this flow:
 
    game state -> hand/equity evaluator -> baseline strategy
    -> opponent adjustment -> risk control -> action
 
-Differences from the retired RexFold-v1 prototype:
+Design notes:
   * Sample-capped exploit: needs 30+ hands of data before deviating from
-    blueprint, vs RexFold's 12. Defends against "overfit early and self-destruct".
-  * Conservative deviation magnitudes (max 1.3x, vs RexFold's 1.8x), so
-    being wrong about an opponent loses less.
+    blueprint. Defends against "overfit early and self-destruct".
+  * Conservative deviation magnitudes, so being wrong about an opponent loses less.
   * Never bluff-raises facing aggression — calls, folds, or value-raises only.
   * Tighter preflop ranges in early position; same wide button.
   * Monte Carlo equity at every postflop decision (no shortcuts).
@@ -25,7 +23,7 @@ import random
 
 import eval7  # treys-shim on Windows; real eval7 in sandbox
 
-BOT_NAME = "RexSolid"
+BOT_NAME = "SteadySolid"
 
 # ---------------------------------------------------------------------------
 # Hand & equity primitives
@@ -224,7 +222,7 @@ def _archetype(seat):
     return "default"
 
 
-# Conservative exploit: smaller magnitude than RexFold
+# Conservative exploit with bounded deviation magnitudes.
 EXPLOIT = {
     "unknown":         {"bluff": 1.0, "value_thick": 1.0, "hero_call": 1.0, "open_wider": 1.0},
     "calling_station": {"bluff": 0.4, "value_thick": 1.3, "hero_call": 1.2, "open_wider": 1.0},

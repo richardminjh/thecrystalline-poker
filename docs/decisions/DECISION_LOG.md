@@ -12,7 +12,7 @@ rewrite. The mixed state made tests and docs point at different bots.
 archive directory / remove v1 artifacts from the active tree.
 
 **Decision:** Remove the tracked v1 bot, archived champion, Ralph-loop files,
-old generated research/progress artifacts, and Claude-era summary docs. Keep
+old generated research/progress artifacts, and stale summary docs. Keep
 `bot2`, bot2 tests, adversary bots, and harnesses that directly test bot2.
 
 **Reversibility:** Medium. The deleted files remain recoverable from git

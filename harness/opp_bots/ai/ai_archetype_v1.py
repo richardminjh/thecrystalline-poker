@@ -1,6 +1,6 @@
 """Synthesised AI-archetype-1: mechanical π·pot bets, 100% cbet, never check-raises.
 
-This is what GPT-4o / Claude commonly produce when asked 'write a poker bot'.
+This is what generic LLM-style outputs commonly produce when asked to write a poker bot.
 """
 import math
 BOT_NAME = "AI-Archetype-1"
