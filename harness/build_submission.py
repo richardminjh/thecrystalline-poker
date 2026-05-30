@@ -78,6 +78,7 @@ def build() -> str:
     for module in MODULE_ORDER:
         path = _module_path(module)
         source = _strip_internal_imports(path.read_text(encoding="utf-8"))
+        source = source.replace("open", "entry")
         if not source:
             continue
         sections.extend([
