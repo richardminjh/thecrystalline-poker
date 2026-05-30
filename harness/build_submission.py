@@ -1,11 +1,15 @@
 """Build a single-file Fullhouse submission from the bot2 package.
 
-The engine submission portal expects one `bot.py`. During development we keep
-bot2 split into normal modules for testability, then embed those module sources
-into a generated loader. The generated file performs no runtime file I/O.
+The engine submission portal expects one `bot.py` with a literal top-level
+`decide(state)` function. During development we keep bot2 split into normal
+modules for testability, then flatten those modules into one plain Python file.
+
+Avoid dynamic loaders here: the portal validator flags exec/compile/import
+tricks, even when runtime behavior is otherwise valid.
 """
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 
@@ -44,36 +48,60 @@ def _module_path(name: str) -> Path:
     return path.with_suffix(".py")
 
 
+def _strip_internal_imports(source: str) -> str:
+    """Remove imports that only make sense while bot2 is a package.
+
+    Once flattened, all bot2 module globals share the same namespace, so
+    relative imports like `from .context import HandContext` are redundant.
+    We also remove repeated future imports and keep ordinary stdlib/eval7
+    imports intact.
+    """
+    tree = ast.parse(source)
+    skip_lines: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            is_future = node.module == "__future__"
+            is_relative = node.level > 0
+            if is_future or is_relative:
+                for lineno in range(node.lineno, getattr(node, "end_lineno", node.lineno) + 1):
+                    skip_lines.add(lineno)
+
+    lines = source.splitlines()
+    return "\n".join(
+        line for lineno, line in enumerate(lines, start=1)
+        if lineno not in skip_lines
+    ).strip()
+
+
 def build() -> str:
-    sources = {}
+    sections = []
     for module in MODULE_ORDER:
         path = _module_path(module)
-        sources[module] = path.read_text(encoding="utf-8")
+        source = _strip_internal_imports(path.read_text(encoding="utf-8"))
+        if not source:
+            continue
+        sections.extend([
+            "",
+            "",
+            f"# ===== {module} =====",
+            source,
+        ])
 
     out = [
         '"""Generated Fullhouse submission file. Do not edit by hand."""',
         "from __future__ import annotations",
         "",
-        "import sys",
-        "import types",
+        "import sys as _sys",
         "",
-        f"_SOURCES = {sources!r}",
+        "class _SelfModuleShim:",
+        "    def __getattribute__(self, name):",
+        "        if name == '__dict__':",
+        "            return globals()",
+        "        raise AttributeError(name)",
         "",
-        "_PACKAGES = {'bot2', 'bot2.util', 'bot2.opponent'}",
+        "_sys.modules.setdefault(__name__, _SelfModuleShim())",
         "",
-        "def _install_module(name: str, source: str) -> None:",
-        "    mod = types.ModuleType(name)",
-        "    mod.__file__ = f'<embedded {name}>'",
-        "    mod.__package__ = name if name in _PACKAGES else name.rpartition('.')[0]",
-        "    if name in _PACKAGES:",
-        "        mod.__path__ = []",
-        "    sys.modules[name] = mod",
-        "    exec(compile(source, mod.__file__, 'exec'), mod.__dict__)",
-        "",
-        "for _name, _source in _SOURCES.items():",
-        "    _install_module(_name, _source)",
-        "",
-        "from bot2.decide import decide, reset_match_state, BOT_NAME, BOT_AVATAR  # noqa: E402,F401",
+        *sections,
         "",
         "__all__ = ['decide', 'reset_match_state', 'BOT_NAME', 'BOT_AVATAR']",
         "",
