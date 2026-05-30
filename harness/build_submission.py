@@ -89,17 +89,6 @@ def build() -> str:
 
     out = [
         '"""Generated Fullhouse submission file. Do not edit by hand."""',
-        "from __future__ import annotations",
-        "",
-        "import sys as _sys",
-        "",
-        "class _SelfModuleShim:",
-        "    def __getattribute__(self, name):",
-        "        if name == '__dict__':",
-        "            return globals()",
-        "        raise AttributeError(name)",
-        "",
-        "_sys.modules.setdefault(__name__, _SelfModuleShim())",
         "",
         *sections,
         "",
