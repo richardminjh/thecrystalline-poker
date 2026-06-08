@@ -14,7 +14,9 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "fullhouse-engine"))
 
 from engine.game import PokerEngine, STARTING_STACK
-from bot2.decide import decide
+from bot2.context import HandContext
+from bot2.decide import decide, _decision_to_action
+from bot2.decision import Decision
 
 VALID_ACTIONS = {"fold", "check", "call", "raise", "all_in"}
 
@@ -183,6 +185,33 @@ def test_min_raise_snapping():
     print(f"  ok: min raise snapping works -> {result}")
 
 
+def test_illegal_check_conversion_folds_instead_of_calls():
+    """If policy asks to check while facing a bet, do not auto-call."""
+    state = {
+        "street": "turn", "seat_to_act": 0,
+        "your_cards": ["8c", "2s"],
+        "your_stack": 8000, "your_bet_this_street": 0,
+        "pot": 4500, "amount_owed": 2000,
+        "current_bet": 2000, "min_raise_to": 4000, "can_check": False,
+        "community_cards": ["3h", "8s", "4d", "5c"],
+        "action_log": [
+            {"seat": 0, "action": "small_blind", "amount": 50},
+            {"seat": 1, "action": "big_blind", "amount": 100},
+            {"seat": 0, "action": "call", "amount": 50},
+            {"seat": 1, "action": "check", "amount": 0},
+            {"seat": 1, "action": "raise", "amount": 2000},
+        ],
+        "players": [
+            {"seat": 0, "bot_id": "A", "stack": 8000, "is_folded": False, "is_all_in": False, "state": "active"},
+            {"seat": 1, "bot_id": "B", "stack": 8000, "is_folded": False, "is_all_in": False, "state": "active"},
+        ],
+    }
+    ctx = HandContext.from_state(state)
+    result = _decision_to_action(Decision(kind="check", intent="safety"), ctx)
+    assert result == {"action": "fold"}
+    print("  ok: illegal check conversion -> fold")
+
+
 def main() -> int:
     tests = [
         test_returns_valid_dict_on_initial_state,
@@ -194,6 +223,7 @@ def main() -> int:
         test_77_vs_template_3bet_does_not_call,
         test_aa_vs_3bet_does_not_fold,
         test_min_raise_snapping,
+        test_illegal_check_conversion_folds_instead_of_calls,
     ]
     print("[bot2 decide tests]")
     failed = 0

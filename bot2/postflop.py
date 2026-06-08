@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import random
 
-from .context import HandContext
+from .context import HandContext, BIG_BLIND
 from .decision import Decision
 from .equity import equity_vs_range, equity_vs_random
 from .ranges import (
@@ -108,6 +108,7 @@ def _estimate_villain_range(ctx: HandContext, opp_profile=None) -> Range:
         villain_position=villain_pos,
     )
 
+
 def _iters_for_street(street: str) -> int:
     return {
         "flop": DEFAULT_EQUITY_ITERS_FLOP,
@@ -158,6 +159,10 @@ def postflop_action(
         decision = _facing_bet_decision(ctx, eq, texture, spr_class, rand, deviations)
     else:
         decision = _checked_to_decision(ctx, eq, texture, spr_class, rand, deviations)
+
+    # ---- Finals-safe pressure caps ----
+    decision = _apply_finals_flop_raise_war_cap(decision, ctx, eq, texture)
+    decision = _apply_finals_turn_river_risk_cap(decision, ctx, eq, texture)
 
     # ---- Apply BB-defense one-pair cap before generic caps ----
     decision = _apply_bb_defense_commitment_cap(decision, ctx, eq)
@@ -452,6 +457,970 @@ def _river_facing_bet_decision(ctx: HandContext, eq: float, deviations: list) ->
         return Decision(kind="call", intent="thin_value")
     return Decision(kind="fold")
 
+
+# ----------------------------------------------------------------------------
+# Finals turn/river risk cap
+# ----------------------------------------------------------------------------
+
+_FINALS_RISK_ACTIONS = {"call", "bet", "raise", "all_in", "shove"}
+_FINALS_AGGRESSIVE_ACTIONS = {"bet", "raise", "all_in"}
+
+
+def _apply_finals_flop_raise_war_cap(
+    decision: Decision,
+    ctx: HandContext,
+    eq: float,
+    texture: dict,
+) -> Decision:
+    """Rejected optimization hook.
+
+    Paired A/B showed flop one-pair raise-war caps removed too many large
+    winning hands, especially top pair plus redraws against over-aggressive
+    opponents. Finals discipline starts on turn/river where pressure is more
+    credible and ranges are more polarized.
+    """
+    return decision
+
+
+def _apply_finals_turn_river_risk_cap(
+    decision: Decision,
+    ctx: HandContext,
+    eq: float,
+    texture: dict,
+) -> Decision:
+    """Finals-safe cap for turn/river stack-risk spots.
+
+    The cap is deliberately narrow: it never changes preflop/flop decisions,
+    and it only touches hands that are vulnerable to very credible turn/river
+    pressure or to boards where one card completes obvious nutted hands.
+    """
+    if ctx.street not in ("turn", "river"):
+        return decision
+    if decision.kind not in _FINALS_RISK_ACTIONS:
+        return decision
+
+    profile = _finals_hand_profile(ctx)
+    danger = _finals_board_danger(ctx)
+    pressure = _finals_pressure(ctx)
+    reason = _finals_cap_reason(profile, danger, pressure, decision, ctx, eq)
+    if reason is None:
+        return decision
+
+    if ctx.can_check or ctx.owed <= 0:
+        # Do not suppress ordinary thin/value bets just because the board is
+        # mildly awkward. Checked-to caps are only for obvious danger boards or
+        # explicit stack-commit decisions.
+        if (
+            decision.kind in ("bet", "raise", "all_in", "shove")
+            and (
+                reason in {"four_flush", "four_flush_set", "connected_trips", "straight_pressure"}
+                or reason == "prior_street_showdown"
+                or _decision_commits_stack(decision)
+            )
+        ):
+            return Decision(kind="check", intent=f"cap_finals_{reason}_checked_to")
+        return decision
+
+    if decision.kind in ("bet", "raise", "all_in", "shove"):
+        if _finals_small_price(ctx, pressure):
+            return Decision(kind="call", intent=f"cap_finals_{reason}_call_only")
+        return Decision(kind="fold", intent=f"cap_finals_{reason}")
+
+    if _finals_must_fold(profile, danger, pressure, decision, ctx):
+        return Decision(kind="fold", intent=f"cap_finals_{reason}")
+
+    return decision
+
+
+def _finals_cap_reason(
+    profile: dict,
+    danger: dict,
+    pressure: dict,
+    decision: Decision,
+    ctx: HandContext,
+    eq: float,
+) -> str | None:
+    """Return a short reason if this hand should be capped."""
+    made = profile["made"]
+    if profile["full_house_plus"] or profile["has_flush"]:
+        return None
+
+    # On a four-flush board, strong non-flush hands are not stack-off hands.
+    if danger["four_flush"] and made in {
+        "straight",
+        "set",
+        "trips",
+        "true_two_pair",
+        "board_assisted_two_pair",
+        "pocket_pair_board_pair",
+        "pocket_pair_double_paired_board",
+        "overpair_board_pair",
+        "top_pair_strong_kicker",
+        "top_pair_medium_kicker",
+        "top_pair_weak_kicker",
+        "second_pair",
+        "weak_pair",
+        "board_pair_only",
+        "underpair",
+        "overpair",
+    }:
+        if pressure["large"] or pressure["extreme"] or _decision_commits_stack(decision):
+            return "four_flush"
+        if decision.kind in ("bet", "raise", "all_in", "shove"):
+            return "four_flush"
+
+    # A high equity bucket is not enough to justify calling off when the line is
+    # terminal and the board gives villain obvious value raises.
+    if _finals_terminal_marginal_calloff(profile, danger, pressure, ctx):
+        return "terminal_marginal_calloff"
+
+    if _finals_multiway_terminal_pressure(made, pressure, ctx):
+        return "multiway_terminal_one_pair"
+
+    if _finals_three_bet_dominated_ace_pressure(made, danger, pressure, ctx):
+        return "three_bet_dominated_ace"
+
+    if _finals_paired_board_one_pair_extreme_pressure(made, danger, pressure, ctx):
+        return "paired_board_pressure"
+
+    if _finals_four_straight_non_nut_pressure(made, danger, pressure, ctx):
+        return "four_straight_non_nut"
+
+    if _finals_turn_connected_overpair_pressure(made, danger, pressure, ctx):
+        return "turn_connected_overpair"
+
+    if _finals_paired_board_weak_top_pair_large_pressure(made, danger, pressure, ctx):
+        return "paired_board_pressure"
+
+    if _finals_river_marginal_barrel_pressure(made, pressure, ctx):
+        return "river_marginal_barrel"
+
+    if _finals_turn_raise_war_marginal_showdown(made, pressure, ctx):
+        return "turn_raise_war_marginal_showdown"
+
+    if _finals_checked_to_prior_street_showdown(made, danger, decision, ctx):
+        return "prior_street_showdown"
+
+    if _finals_preserve_high_equity_river_continue(made, danger, pressure, ctx, eq):
+        return None
+
+    if _finals_connected_top_pair_pressure(made, danger, pressure, ctx):
+        return "connected_top_pair_pressure"
+
+    if _finals_turn_top_pair_weak_pressure(made, pressure, ctx):
+        return "turn_top_pair_weak_pressure"
+
+    # Board-paired "two pair" is often a bluff-catcher, but A/B showed broad
+    # river overfolds give up too much value. Only cap terminal or huge-price
+    # call-offs.
+    if made in {
+        "board_assisted_two_pair",
+        "pocket_pair_board_pair",
+        "pocket_pair_double_paired_board",
+        "board_two_pair_only",
+    }:
+        if pressure["terminal_non_forced"]:
+            return "board_assisted_two_pair"
+        if pressure["stack_risk"] and eq < 0.62:
+            return "board_assisted_two_pair"
+        if pressure["price_large"] and pressure["stack_frac"] >= 0.65:
+            return "board_assisted_two_pair"
+
+    # Big pocket pairs on a single low-paired board are still real value hands.
+    # Only cap them when the board is also heavily connected.
+    if made == "overpair_board_pair":
+        if _finals_premium_overpair_rank_idx(ctx) >= _RANK_INDEX["Q"] and not danger["four_flush"]:
+            return None
+        if pressure["stack_risk"] and eq < 0.62:
+            return "board_assisted_two_pair"
+        if danger["three_connected"] and pressure["terminal_non_forced"]:
+            return "board_assisted_two_pair"
+
+    # Top pair/overpair on paired boards becomes fragile to serious pressure,
+    # but only when the equity bucket is not strong enough to justify the
+    # stack-off. This preserves the profitable paired-board bluff-catches that
+    # showed up repeatedly in A/B.
+    if made in {
+        "top_pair_weak_kicker",
+        "top_pair_medium_kicker",
+        "top_pair_strong_kicker",
+        "overpair",
+    }:
+        if (
+            danger["paired"]
+            and eq < 0.65
+            and (
+                pressure["terminal_non_forced"]
+                or pressure["price_large"]
+                or pressure["stack_risk"]
+                or pressure["second_raise"]
+            )
+        ):
+            if (
+                ctx.street == "turn"
+                and decision.kind in ("bet", "raise")
+                and not pressure["large"]
+                and not pressure["second_raise"]
+                and not pressure["jam"]
+                and pressure["commit_after"] < 0.40
+            ):
+                return None
+            return "paired_board_pressure"
+
+    if made in {"second_pair", "weak_pair", "board_pair_only", "underpair", "high_card"}:
+        if pressure["terminal_non_forced"] and (
+            pressure["price_large"] or pressure["stack_risk"] or danger["paired"] or danger["super_connected"]
+        ):
+            return "marginal_showdown"
+        if pressure["price_large"] and pressure["stack_frac"] >= 0.65 and eq < 0.58:
+            return "marginal_showdown"
+
+    # Trips that are not a set/full house are vulnerable on boards where a
+    # single card makes many straights. Sets remain uncapped unless four-flush.
+    if made == "trips" and danger["super_connected"] and (
+        pressure["terminal_non_forced"] or pressure["large"] or pressure["second_raise"]
+    ):
+        return "connected_trips"
+
+    if made == "set" and danger["four_flush"] and (pressure["large"] or pressure["extreme"]):
+        return "four_flush_set"
+
+    return None
+
+
+def _finals_preserve_high_equity_river_continue(
+    made: str,
+    danger: dict,
+    pressure: dict,
+    ctx: HandContext,
+    eq: float,
+) -> bool:
+    if ctx.street != "river" or eq < 0.70:
+        return False
+    if pressure["bet_frac"] >= 0.50 or pressure["multi_street"]:
+        return False
+    if pressure.get("terminal_non_forced"):
+        return False
+    if danger["four_flush"] or danger["super_connected"]:
+        return False
+    return made in {
+        "top_pair_strong_kicker",
+        "top_pair_medium_kicker",
+        "overpair_board_pair",
+        "pocket_pair_board_pair",
+        "board_assisted_two_pair",
+        "second_pair",
+    }
+
+
+def _finals_must_fold(
+    profile: dict,
+    danger: dict,
+    pressure: dict,
+    decision: Decision,
+    ctx: HandContext,
+) -> bool:
+    if profile["made"] == "pocket_pair_double_paired_board" and ctx.street == "river":
+        return pressure["large"] or pressure["second_raise"] or pressure["jam"]
+    if decision.kind == "call" and _finals_small_price(ctx, pressure):
+        return False
+    if decision.kind == "call" and _finals_connected_top_pair_pressure(profile["made"], danger, pressure, ctx):
+        return True
+    if profile["made"] in {"top_pair_weak_kicker", "top_pair_medium_kicker"} and danger["paired"]:
+        return pressure["large"] or pressure["second_raise"] or pressure["terminal_non_forced"]
+    if pressure.get("terminal_non_forced"):
+        return True
+    if pressure["extreme"] or pressure["second_raise"] or pressure["jam"]:
+        return True
+    if ctx.street == "river" and pressure["large"]:
+        return True
+    if danger["four_flush"] and pressure["large"]:
+        return True
+    if profile["made"] in {"second_pair", "weak_pair", "board_pair_only", "underpair", "high_card"}:
+        return pressure["large"] or ctx.street == "river"
+    return False
+
+
+def _decision_commits_stack(decision: Decision) -> bool:
+    return decision.kind in ("all_in", "shove") or decision.intent == "commit"
+
+
+def _finals_small_price(ctx: HandContext, pressure: dict) -> bool:
+    if ctx.owed <= 0 or pressure.get("price_large"):
+        return False
+    if pressure.get("large") or pressure.get("stack_risk"):
+        return False
+    if pressure.get("terminal_non_forced"):
+        return False
+    bet_frac = _effective_owed(ctx) / max(ctx.pot, 1)
+    threshold = 0.50 if ctx.street == "river" else 0.45
+    return bet_frac < 0.30 and pressure["commit_after"] < 0.35 if pressure.get("extreme") else bet_frac <= threshold
+
+
+def _finals_pressure(ctx: HandContext) -> dict:
+    street_actions = [a for a in ctx.tagged_log if a.get("street") == ctx.street]
+    last_aggressive = _last_opponent_aggressive_action(ctx)
+    last_action = _last_non_blind_action(ctx)
+    effective_owed = _effective_owed(ctx)
+    bet_frac = effective_owed / max(ctx.pot, 1) if effective_owed > 0 else 0.0
+    commit_after = _commit_fraction_after_call(ctx)
+    jam = bool(last_aggressive and last_aggressive.get("action") == "all_in")
+
+    opp_aggs = [
+        a for a in street_actions
+        if a.get("seat") != ctx.my_seat and a.get("action") in _FINALS_AGGRESSIVE_ACTIONS
+    ]
+    hero_aggs = [
+        a for a in street_actions
+        if a.get("seat") == ctx.my_seat and a.get("action") in _FINALS_AGGRESSIVE_ACTIONS
+    ]
+    last_is_opp_agg = (
+        last_action is not None
+        and last_action.get("seat") != ctx.my_seat
+        and last_action.get("action") in _FINALS_AGGRESSIVE_ACTIONS
+    )
+    stack_frac = effective_owed / max(ctx.my_stack, 1) if effective_owed > 0 else 0.0
+    terminal_risk = bool(effective_owed > 0 and ctx.my_stack > 0 and effective_owed >= ctx.my_stack)
+    forced_short = terminal_risk and (ctx.my_stack / max(BIG_BLIND, 1)) <= 8.0
+    price_large = bet_frac >= (0.45 if ctx.street == "river" else 0.55)
+    stack_risk = stack_frac >= 0.65 and bet_frac >= 0.35
+    meaningful_raise = bet_frac >= 0.55 or stack_frac >= 0.65 or commit_after >= 0.50
+    second_raise = (
+        len(opp_aggs) >= 2 or (last_is_opp_agg and bool(hero_aggs))
+    ) and meaningful_raise
+    opp_raise_after_hero_bet = last_is_opp_agg and bool(hero_aggs)
+    multi_street = _opponent_aggressive_on_prior_street(ctx) and last_is_opp_agg
+    large = price_large or stack_risk
+    jam = jam and large
+    extreme = second_raise or jam or (large and multi_street)
+    return {
+        "bet_frac": bet_frac,
+        "effective_owed": effective_owed,
+        "commit_after": commit_after,
+        "stack_frac": stack_frac,
+        "terminal_risk": terminal_risk,
+        "forced_short": forced_short,
+        "terminal_non_forced": terminal_risk and not forced_short,
+        "price_large": price_large,
+        "stack_risk": stack_risk,
+        "large": large,
+        "jam": jam,
+        "second_raise": second_raise,
+        "opp_raise_after_hero_bet": opp_raise_after_hero_bet,
+        "multi_street": multi_street,
+        "extreme": extreme,
+    }
+
+
+def _last_non_blind_action(ctx: HandContext) -> dict | None:
+    for action in reversed(ctx.tagged_log):
+        if action.get("action") not in ("small_blind", "big_blind"):
+            return action
+    return None
+
+
+def _effective_owed(ctx: HandContext) -> int:
+    if ctx.owed <= 0:
+        return 0
+    if ctx.my_stack > 0:
+        return min(ctx.owed, ctx.my_stack)
+    return ctx.owed
+
+
+def _last_opponent_aggressive_action(ctx: HandContext) -> dict | None:
+    for action in reversed(ctx.tagged_log):
+        if action.get("seat") == ctx.my_seat:
+            continue
+        if action.get("action") in _FINALS_AGGRESSIVE_ACTIONS:
+            return action
+    return None
+
+
+def _opponent_aggressive_on_prior_street(ctx: HandContext) -> bool:
+    order = {"flop": 0, "turn": 1, "river": 2}
+    current = order.get(ctx.street)
+    if current is None:
+        return False
+    for action in ctx.tagged_log:
+        street = action.get("street")
+        if order.get(street, 99) >= current:
+            continue
+        if action.get("seat") != ctx.my_seat and action.get("action") in _FINALS_AGGRESSIVE_ACTIONS:
+            return True
+    return False
+
+
+def _finals_board_danger(ctx: HandContext) -> dict:
+    board_ranks = [c[0] for c in ctx.board]
+    board_suits = [c[1] for c in ctx.board]
+    return {
+        "paired": any(board_ranks.count(rank) >= 2 for rank in set(board_ranks)),
+        "four_flush": any(board_suits.count(suit) >= 4 for suit in set(board_suits)),
+        "super_connected": _has_four_to_straight(ctx.board),
+        "three_connected": _has_run(_rank_values(ctx.board), length=3, span=3),
+    }
+
+
+_FINALS_ONE_PAIR_CLASSES = {
+    "top_pair_weak_kicker",
+    "top_pair_medium_kicker",
+    "top_pair_strong_kicker",
+    "overpair",
+    "overpair_board_pair",
+    "pocket_pair_board_pair",
+    "pocket_pair_double_paired_board",
+    "second_pair",
+    "weak_pair",
+    "board_pair_only",
+    "underpair",
+}
+
+
+def _finals_connected_top_pair_pressure(
+    made: str,
+    danger: dict,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if danger["paired"] or danger["four_flush"]:
+        return False
+    connected = danger["three_connected"] or danger["super_connected"]
+    if not connected:
+        return False
+
+    if made in {"top_pair_weak_kicker", "top_pair_medium_kicker"}:
+        pair_idx = _finals_top_pair_rank_idx(ctx)
+        if pair_idx >= _RANK_INDEX["Q"] and not danger["super_connected"]:
+            return False
+        return (
+            pressure["second_raise"]
+            or pressure["extreme"]
+            or pressure["terminal_non_forced"]
+            or (
+                pressure["opp_raise_after_hero_bet"]
+                and pressure["multi_street"]
+                and (pressure["bet_frac"] >= 0.35 or pressure["commit_after"] >= 0.35)
+            )
+            or (
+                pressure["multi_street"]
+                and (pressure["large"] or pressure["bet_frac"] >= 0.35 or pressure["commit_after"] >= 0.35)
+            )
+        )
+
+    if made == "top_pair_strong_kicker":
+        return (
+            danger["super_connected"]
+            and (pressure["extreme"] or pressure["terminal_non_forced"])
+            and (pressure["second_raise"] or pressure["multi_street"] or ctx.street == "river")
+        )
+
+    return False
+
+
+def _finals_top_pair_rank_idx(ctx: HandContext) -> int:
+    hole_ranks = [card[0] for card in ctx.hole if card]
+    board_ranks = [card[0] for card in ctx.board if card]
+    matches = [rank for rank in hole_ranks if rank in board_ranks]
+    if not matches:
+        return -1
+    return max(_RANK_INDEX.get(rank, -1) for rank in matches)
+
+
+def _finals_premium_overpair_rank_idx(ctx: HandContext) -> int:
+    if len(ctx.hole) != 2:
+        return -1
+    ranks = [card[0] for card in ctx.hole if card]
+    if len(ranks) != 2 or ranks[0] != ranks[1]:
+        return -1
+    board_ranks = [card[0] for card in ctx.board if card]
+    if not board_ranks:
+        return -1
+    pair_idx = _RANK_INDEX.get(ranks[0], -1)
+    top_board_idx = max(_RANK_INDEX.get(rank, -1) for rank in board_ranks)
+    return pair_idx if pair_idx > top_board_idx else -1
+
+
+def _finals_terminal_marginal_calloff(
+    profile: dict,
+    danger: dict,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if not pressure.get("terminal_non_forced"):
+        return False
+
+    made = profile["made"]
+    if made in {
+        "second_pair",
+        "weak_pair",
+        "board_pair_only",
+        "underpair",
+        "high_card",
+        "board_assisted_two_pair",
+        "pocket_pair_board_pair",
+        "pocket_pair_double_paired_board",
+        "board_two_pair_only",
+    }:
+        return True
+
+    if made in {"top_pair_weak_kicker", "top_pair_medium_kicker"}:
+        return danger["paired"] or danger["three_connected"] or danger["super_connected"] or pressure["multi_street"]
+
+    if made == "top_pair_strong_kicker":
+        return (danger["paired"] or danger["super_connected"]) and (
+            pressure["multi_street"] or pressure["second_raise"] or ctx.street == "river"
+        )
+
+    if made == "trips":
+        return danger["four_flush"] or danger["super_connected"]
+
+    if made == "straight":
+        return danger["four_flush"] or (danger["super_connected"] and pressure["extreme"])
+
+    return False
+
+
+def _finals_multiway_terminal_pressure(
+    made: str,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street not in ("turn", "river"):
+        return False
+    if len(ctx.active_opponents) < 2:
+        return False
+    if not pressure["terminal_non_forced"]:
+        return False
+    return made in {
+        "top_pair_weak_kicker",
+        "top_pair_medium_kicker",
+        "top_pair_strong_kicker",
+        "overpair",
+        "second_pair",
+        "weak_pair",
+        "board_pair_only",
+        "underpair",
+    }
+
+
+def _finals_three_bet_dominated_ace_pressure(
+    made: str,
+    danger: dict,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street != "river":
+        return False
+    if ctx.n_preflop_raises < 2:
+        return False
+    if made not in {"top_pair_weak_kicker", "top_pair_medium_kicker"}:
+        return False
+    if _finals_top_pair_rank_idx(ctx) != _RANK_INDEX["A"]:
+        return False
+    if danger["four_flush"]:
+        return False
+    return pressure["terminal_non_forced"] or (
+        pressure["large"] and (pressure["multi_street"] or pressure["jam"])
+    )
+
+
+def _finals_paired_board_one_pair_extreme_pressure(
+    made: str,
+    danger: dict,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street != "river" or not danger["paired"]:
+        return False
+    if made not in {
+        "top_pair_weak_kicker",
+        "top_pair_medium_kicker",
+        "top_pair_strong_kicker",
+        "overpair",
+    }:
+        return False
+    if not pressure["price_large"]:
+        return False
+    return pressure["second_raise"] or pressure["multi_street"] or pressure["jam"] or pressure["stack_frac"] >= 0.55
+
+
+def _finals_four_straight_non_nut_pressure(
+    made: str,
+    danger: dict,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street != "river" or not danger["super_connected"]:
+        return False
+    if made not in {
+        "true_two_pair",
+        "board_assisted_two_pair",
+        "pocket_pair_board_pair",
+        "pocket_pair_double_paired_board",
+        "board_two_pair_only",
+        "top_pair_strong_kicker",
+        "top_pair_medium_kicker",
+        "top_pair_weak_kicker",
+        "overpair",
+        "second_pair",
+        "weak_pair",
+    }:
+        return False
+    return (
+        pressure["terminal_non_forced"]
+        or pressure["second_raise"]
+        or pressure["opp_raise_after_hero_bet"]
+        or (pressure["large"] and pressure["multi_street"])
+    )
+
+
+def _finals_turn_connected_overpair_pressure(
+    made: str,
+    danger: dict,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street != "turn" or made != "overpair":
+        return False
+    if not (danger["three_connected"] or danger["super_connected"]):
+        return False
+    if danger["four_flush"]:
+        return False
+    if pressure["terminal_non_forced"]:
+        return True
+    return pressure["price_large"] and pressure["stack_frac"] >= 0.65
+
+
+def _finals_paired_board_weak_top_pair_large_pressure(
+    made: str,
+    danger: dict,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street not in ("turn", "river") or not danger["paired"]:
+        return False
+    if made == "top_pair_weak_kicker":
+        return (
+            pressure["large"]
+            or pressure["second_raise"]
+            or pressure["terminal_non_forced"]
+            or (
+                pressure["opp_raise_after_hero_bet"]
+                and (pressure["stack_frac"] >= 0.45 or pressure["commit_after"] >= 0.35)
+            )
+        )
+    if made == "top_pair_medium_kicker":
+        return (
+            pressure["terminal_non_forced"]
+            or pressure["second_raise"]
+            or (pressure["extreme"] and pressure["stack_frac"] >= 0.45)
+        )
+    return False
+
+
+def _finals_river_marginal_barrel_pressure(
+    made: str,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street != "river":
+        return False
+    if made not in {
+        "second_pair",
+        "weak_pair",
+        "board_pair_only",
+        "underpair",
+        "board_assisted_two_pair",
+        "pocket_pair_board_pair",
+        "board_two_pair_only",
+    }:
+        return False
+    return (
+        pressure["price_large"]
+        and pressure["multi_street"]
+        and pressure["stack_frac"] >= 0.35
+    )
+
+
+def _finals_turn_top_pair_weak_pressure(
+    made: str,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street != "turn" or made != "top_pair_weak_kicker":
+        return False
+    if _finals_top_pair_rank_idx(ctx) >= _RANK_INDEX["A"]:
+        return False
+    if not pressure["opp_raise_after_hero_bet"]:
+        return False
+    return pressure["bet_frac"] >= 0.30 or pressure["commit_after"] >= 0.30
+
+
+def _finals_turn_raise_war_marginal_showdown(
+    made: str,
+    pressure: dict,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street != "turn":
+        return False
+    if made not in {
+        "second_pair",
+        "weak_pair",
+        "board_pair_only",
+        "underpair",
+        "high_card",
+    }:
+        return False
+    if not pressure["opp_raise_after_hero_bet"]:
+        return False
+
+    credible_pressure = (
+        pressure["second_raise"]
+        or pressure["terminal_non_forced"]
+        or pressure["multi_street"]
+        or pressure["bet_frac"] >= 0.30
+        or pressure["commit_after"] >= 0.35
+    )
+    if not credible_pressure:
+        return False
+
+    # These hands are showdown hands in finals raise-wars, not re-raise hands.
+    return True
+
+
+def _finals_checked_to_prior_street_showdown(
+    made: str,
+    danger: dict,
+    decision: Decision,
+    ctx: HandContext,
+) -> bool:
+    if ctx.street != "river" or not (ctx.can_check or ctx.owed <= 0):
+        return False
+    if decision.kind not in ("bet", "raise", "all_in", "shove"):
+        return False
+    if made not in {
+        "top_pair_weak_kicker",
+        "top_pair_medium_kicker",
+        "second_pair",
+        "weak_pair",
+        "board_pair_only",
+        "underpair",
+        "high_card",
+    }:
+        return False
+    if not _finals_prior_street_raise_pressure(ctx):
+        return False
+    if made in {"top_pair_weak_kicker", "top_pair_medium_kicker"}:
+        return danger["paired"] or danger["three_connected"] or danger["super_connected"] or ctx.spr <= 0.75
+    return True
+
+
+def _finals_prior_street_raise_pressure(ctx: HandContext) -> bool:
+    prior = {"turn": "flop", "river": "turn"}.get(ctx.street)
+    if prior is None:
+        return False
+
+    street_actions = [a for a in ctx.tagged_log if a.get("street") == prior]
+    if not street_actions:
+        return False
+
+    saw_hero_aggression = False
+    opp_after_hero = False
+    opp_aggs = 0
+    hero_aggs = 0
+    max_opp_amount = 0
+
+    for action in street_actions:
+        kind = action.get("action")
+        if kind not in _FINALS_AGGRESSIVE_ACTIONS:
+            continue
+        if action.get("seat") == ctx.my_seat:
+            saw_hero_aggression = True
+            hero_aggs += 1
+        else:
+            opp_aggs += 1
+            max_opp_amount = max(max_opp_amount, int(action.get("amount", 0) or 0))
+            if saw_hero_aggression:
+                opp_after_hero = True
+
+    if not opp_after_hero:
+        return False
+
+    raise_war = opp_aggs >= 2 or (opp_aggs >= 1 and hero_aggs >= 2)
+    low_spr = ctx.spr <= 0.75
+    large_prior_raise = max_opp_amount >= max(2500, int(ctx.pot * 0.30))
+    return raise_war or low_spr or large_prior_raise
+
+
+def _finals_can_call_flop_one_pair(ctx: HandContext, pressure: dict, eq: float) -> bool:
+    if pressure.get("terminal_non_forced"):
+        return False
+    if pressure["commit_after"] >= 0.35 or pressure["bet_frac"] >= 0.45:
+        return False
+    pot_odds = pressure["effective_owed"] / max(ctx.pot + pressure["effective_owed"], 1)
+    return eq >= pot_odds + 0.08
+
+
+def _finals_is_safe_dry_overpair(
+    ctx: HandContext,
+    made: str,
+    danger: dict,
+    texture: dict,
+) -> bool:
+    if made != "overpair":
+        return False
+    if danger["paired"] or danger["four_flush"] or danger["three_connected"] or danger["super_connected"]:
+        return False
+    if texture.get("wet") or texture.get("monotone") or texture.get("two_tone"):
+        return False
+    ranks = [card[0] for card in ctx.hole]
+    if len(ranks) != 2 or ranks[0] != ranks[1]:
+        return False
+    return _RANK_INDEX.get(ranks[0], -1) >= _RANK_INDEX["Q"]
+
+
+def _finals_hand_profile(ctx: HandContext) -> dict:
+    """Classify the made hand with board-assisted-pair nuance."""
+    hole = list(ctx.hole)
+    board = list(ctx.board)
+    cards = hole + board
+    ranks = [c[0] for c in cards if c]
+    board_ranks = [c[0] for c in board if c]
+    if len(hole) != 2 or len(board) < 3:
+        return {"made": "unknown", "full_house_plus": False, "has_flush": False}
+
+    counts = {rank: ranks.count(rank) for rank in set(ranks)}
+    board_counts = {rank: board_ranks.count(rank) for rank in set(board_ranks)}
+    full_house_plus = _has_full_house_plus_from_counts(counts)
+    has_flush = _has_flush(cards)
+    if full_house_plus:
+        made = "full_house_plus"
+    elif has_flush:
+        made = "flush"
+    elif _has_straight(cards):
+        made = "straight"
+    elif _has_set(ctx):
+        made = "set"
+    elif max(counts.values()) >= 3:
+        made = "trips"
+    else:
+        made = _finals_pair_class(hole, board, board_counts)
+    return {
+        "made": made,
+        "full_house_plus": full_house_plus,
+        "has_flush": has_flush,
+    }
+
+
+def _finals_pair_class(
+    hole: list[str],
+    board: list[str],
+    board_counts: dict[str, int],
+) -> str:
+    hole_ranks = [c[0] for c in hole]
+    board_ranks = [c[0] for c in board]
+    board_paired = any(count >= 2 for count in board_counts.values())
+    board_pair_count = sum(1 for count in board_counts.values() if count >= 2)
+    pocket_pair = hole_ranks[0] == hole_ranks[1]
+    hole_matches = [rank for rank in hole_ranks if rank in board_counts]
+
+    if pocket_pair:
+        pair_idx = _RANK_INDEX.get(hole_ranks[0], -1)
+        top_board_idx = max(_RANK_INDEX.get(rank, -1) for rank in board_ranks)
+        if board_pair_count >= 2:
+            return "pocket_pair_double_paired_board"
+        if board_paired:
+            return "overpair_board_pair" if pair_idx > top_board_idx else "pocket_pair_board_pair"
+        return "overpair" if pair_idx > top_board_idx else "underpair"
+
+    if len(set(hole_matches)) >= 2:
+        return "true_two_pair"
+
+    if board_pair_count >= 2:
+        return "board_two_pair_only"
+
+    if board_paired and hole_matches:
+        pair_rank = max(hole_matches, key=lambda rank: _RANK_INDEX.get(rank, -1))
+        top_board = max(board_ranks, key=lambda rank: _RANK_INDEX.get(rank, -1))
+        if pair_rank == top_board:
+            kicker = _top_pair_kicker_rank(hole_ranks, pair_rank)
+            return f"top_pair_{_kicker_bucket(kicker)}_kicker"
+        return "board_assisted_two_pair"
+
+    if board_paired:
+        return "board_pair_only"
+
+    if hole_matches:
+        pair_rank = max(hole_matches, key=lambda rank: _RANK_INDEX.get(rank, -1))
+        top_board = max(board_ranks, key=lambda rank: _RANK_INDEX.get(rank, -1))
+        if pair_rank == top_board:
+            kicker = _top_pair_kicker_rank(hole_ranks, pair_rank)
+            return f"top_pair_{_kicker_bucket(kicker)}_kicker"
+        board_order = sorted({_RANK_INDEX.get(rank, -1) for rank in board_ranks}, reverse=True)
+        pair_idx = _RANK_INDEX.get(pair_rank, -1)
+        if len(board_order) > 1 and pair_idx == board_order[1]:
+            return "second_pair"
+        return "weak_pair"
+
+    return "high_card"
+
+
+def _top_pair_kicker_rank(hole_ranks: list[str], pair_rank: str) -> int:
+    kickers = [
+        _RANK_INDEX.get(rank, -1)
+        for rank in hole_ranks
+        if rank != pair_rank
+    ]
+    return max(kickers) if kickers else -1
+
+
+def _kicker_bucket(kicker_idx: int) -> str:
+    if kicker_idx >= _RANK_INDEX["Q"]:
+        return "strong"
+    if kicker_idx >= _RANK_INDEX["T"]:
+        return "medium"
+    return "weak"
+
+
+def _has_flush(cards: list[str]) -> bool:
+    suits = [c[1] for c in cards if c]
+    return any(suits.count(suit) >= 5 for suit in set(suits))
+
+
+def _has_full_house_plus_from_counts(counts: dict[str, int]) -> bool:
+    if any(count >= 4 for count in counts.values()):
+        return True
+    trips = sum(1 for count in counts.values() if count >= 3)
+    pairs = sum(1 for count in counts.values() if count >= 2)
+    return trips >= 1 and pairs >= 2
+
+
+def _has_straight(cards: list[str]) -> bool:
+    values = _rank_values(cards)
+    return _has_run(values, length=5, span=4)
+
+
+def _has_four_to_straight(board: list[str]) -> bool:
+    values = _rank_values(board)
+    return _has_run(values, length=4, span=4)
+
+
+def _rank_values(cards: list[str]) -> set[int]:
+    values = {_RANK_INDEX.get(c[0], -1) for c in cards if c}
+    values.discard(-1)
+    if _RANK_INDEX["A"] in values:
+        values.add(-1)  # wheel ace
+    return values
+
+
+def _has_run(values: set[int], *, length: int, span: int) -> bool:
+    ordered = sorted(values)
+    for i, start in enumerate(ordered):
+        window = [v for v in ordered[i:] if v - start <= span]
+        if len(window) >= length:
+            return True
+    return False
+
 # ----------------------------------------------------------------------------
 # Multi-street commitment cap (strict defense)
 # ----------------------------------------------------------------------------
@@ -521,7 +1490,6 @@ def _apply_bb_defense_commitment_cap(decision: Decision, ctx: HandContext, eq: f
         return decision
     if eq >= 0.78:
         return decision
-
     bet_frac = ctx.owed / max(ctx.pot, 1)
     commit_after_call = _commit_fraction_after_call(ctx)
     threshold = 0.38 if ctx.street == "flop" else 0.32
@@ -685,9 +1653,8 @@ def _apply_deviations(
 def _deviations_from_profile(opp_profile):
     """Approximate deviations using profile estimates (no tracker access).
 
-    This is a temporary shortcut while we figure out how to plumb the
-    tracker through to postflop. We map profile estimates back to the
-    most-likely patterns:
+    When only the Bayesian profile is available, map profile estimates back to
+    the most likely tactical deviations:
       - high turn-bet inferred from high aggression + reliable cbet
       - tight 3-bet from low three_bet posterior
     """

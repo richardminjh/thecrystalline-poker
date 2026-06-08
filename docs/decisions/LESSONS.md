@@ -16,3 +16,16 @@ specific, tested porting reason.
 
 Local package loading can hide submission problems. Any meaningful bot change
 must be checked against generated `submission/bot.py`, not only `bot2/bot.py`.
+
+## Fail Closed At The Engine Boundary
+
+When the internal policy returns an action that is not legal in the current
+state, prefer the lower-risk legal action. In particular, a policy `check` while
+facing a bet should become a fold, not a call.
+
+## Safety Caps Must Be Narrow
+
+Broadly weakening top pair or overpair play can erase the same value that makes
+the bot profitable. The successful finals patch was not "play scared"; it was
+"fold marginal showdown hands only when board texture and opponent pressure
+make the stack-off credible."

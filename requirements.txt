@@ -1,0 +1,4 @@
+eval7
+numpy
+scipy
+treys

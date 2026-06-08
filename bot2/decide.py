@@ -120,8 +120,9 @@ def _decision_to_action(decision: Decision, ctx: HandContext) -> dict:
     if kind == "check":
         if ctx.can_check:
             return {"action": "check"}
-        # Can't actually check — fall through to call as the safe interpretation
-        return {"action": "call"}
+        # A policy check while facing a bet means an upstream guard declined to
+        # continue. Calling here can turn a safety decision into a call-off.
+        return {"action": "fold"}
 
     if kind == "call":
         if ctx.can_check:

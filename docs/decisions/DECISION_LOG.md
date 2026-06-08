@@ -29,15 +29,15 @@ package, but the Fullhouse engine submission contract is one `bot.py` file.
 **Options considered:** Submit the package anyway / manually maintain a
 single-file copy / generate a single-file artifact from the package.
 
-**Decision:** Add `harness/build_submission.py`, which embeds the bot2 module
-sources into `submission/bot.py`. The generated file installs modules from
-in-memory strings and performs no runtime file I/O.
+**Decision:** Add `harness/build_submission.py`, which flattens the bot2 module
+sources into `submission/bot.py`, strips package-only imports, and keeps the
+generated artifact free of runtime file I/O.
 
 **Reversibility:** Easy. The builder is offline tooling; package development is
 unchanged.
 
 **Triggers for revisit:** The submission portal accepts multi-file packages, or
-the generated loader conflicts with sandbox policy.
+the generated flat file conflicts with sandbox policy.
 
 ## 2026-04-28-03 — Retarget compliance to bot2
 
@@ -114,3 +114,64 @@ only reintroduced versus reliably loose 3-bettors.
 
 **Triggers for revisit:** Shark-only sweeps show lost value from over-folding
 BB defenses, or loose 3-bettor fields punish the tighter default 4-bet range.
+
+## 2026-06-04-01 — Add finals turn/river risk layer
+
+**Context:** Qualifier hand histories showed that the bot could win very large
+pots but also lost too much by paying off or escalating with marginal made
+hands under credible turn and river pressure.
+
+**Options considered:** Leave the qualifier bot unchanged / broadly tighten all
+top-pair and two-pair spots / add narrow pressure-specific caps.
+
+**Decision:** Add a postflop risk layer after the baseline equity decision and
+before the existing commitment caps. The layer only affects turn and river
+risk actions. It caps weak or medium top pair, second pair, weak pair,
+board-assisted two pair, non-set trips, and exposed straights/trips/two-pair on
+four-flush or super-connected boards when pressure is large, repeated, or
+terminal. It explicitly preserves full house+, flushes, clean sets, premium
+preflop all-ins, and ordinary value betting without credible pressure.
+
+**Reversibility:** Medium. The layer is localized in `bot2/postflop.py` and
+covered by targeted tests, but it encodes several tournament-derived risk
+categories.
+
+**Triggers for revisit:** A/B sweeps show systematic value loss in large
+winning hands, or real match histories show opponents bluffing large enough
+that the folds become over-exploitable.
+
+## 2026-06-04-02 — Fold impossible policy checks
+
+**Context:** The action converter previously interpreted a policy `check` while
+facing a bet as a `call`. That made sense as a forgiving fallback, but it could
+turn an upstream safety decision into an accidental call-off.
+
+**Options considered:** Keep check-to-call compatibility / raise an exception /
+convert impossible checks to folds.
+
+**Decision:** Convert policy `check` to `fold` whenever `can_check` is false.
+This keeps free checks intact while making the unsafe path fail closed.
+
+**Reversibility:** Easy. The behavior is isolated in `bot2/decide.py`.
+
+**Triggers for revisit:** Engine traces prove that `can_check` is unreliable
+and the bot is folding spots where the engine would have accepted a check.
+
+## 2026-06-08-01 — Keep generated artifacts out of public source
+
+**Context:** The repo accumulated local finals audit JSONs, generated
+submission files, variant snapshots, engine clones, and virtualenv/cache
+directories. These are useful locally but noisy in a first public repository.
+
+**Options considered:** Commit every artifact / commit selected reports / keep
+only source, tests, docs, and reproducible harness code.
+
+**Decision:** Keep `bot2`, tests, harness code, and curated docs as the public
+source of truth. Ignore generated `submission/`, archive outputs, local
+variants, engine clones, virtualenvs, and cache files.
+
+**Reversibility:** Easy. Generated artifacts can be rebuilt locally or recovered
+from private experiment folders if needed.
+
+**Triggers for revisit:** A public release needs to include an exact frozen
+submission artifact for archival or reproducibility reasons.
